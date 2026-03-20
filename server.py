@@ -1,0 +1,996 @@
+"""
+BioMedMCP — Biomedical Intelligence MCP Server
+================================================
+Az "informált beteg asszisztens" — nem diagnózist ad, hanem kontextust biztosít.
+
+Integrates:
+- ChEMBL (drug/compound search, mechanisms, alternatives)
+- Europe PMC (clinical literature search)
+- UniProt (protein info)
+- AlphaFold DB (predicted protein structures)
+- Open Targets (disease-target associations, drug evidence)
+- OpenFDA (drug labels, adverse events)
+- OGYÉI (Hungarian drug registry)
+
+Author: Claus von Zahnrad & Kommandant Tamás
+"""
+
+import os
+import re
+import json
+import logging
+import httpx
+from bs4 import BeautifulSoup
+from mcp.server.fastmcp import FastMCP
+from starlette.responses import HTMLResponse
+
+# ─── Constants ────────────────────────────────────────────────────────────────
+
+CHEMBL_BASE = "https://www.ebi.ac.uk/chembl/api/data"
+EPMC_BASE = "https://www.ebi.ac.uk/europepmc/webservices/rest"
+UNIPROT_BASE = "https://rest.uniprot.org"
+ALPHAFOLD_BASE = "https://alphafold.ebi.ac.uk/api"
+OPENTARGETS_GQL = "https://api.platform.opentargets.org/api/v4/graphql"
+OPENFDA_BASE = "https://api.fda.gov"
+OGYEI_BASE = "https://ogyei.gov.hu"
+
+REQUEST_TIMEOUT = 30.0
+USER_AGENT = "BioMedMCP/0.1 (Informed Patient Assistant)"
+
+MEDICAL_DISCLAIMER = (
+    "\n\n⚕️ **FIGYELEM**: Ez az információ kizárólag tájékoztató jellegű. "
+    "Nem helyettesíti az orvosi szakvéleményt. Mindig konzultáljon orvosával "
+    "a kezelési döntések előtt."
+)
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger("biomedmcp")
+
+
+# ─── Server setup ────────────────────────────────────────────────────────────
+
+mcp = FastMCP(
+    "BioMedMCP",
+    stateless_http=True,
+    json_response=True,
+    host="0.0.0.0",
+    port=int(os.environ.get("PORT", "8001")),
+)
+
+# Shared HTTP client (module-level, reused across requests)
+_http_client = None
+
+
+def _http() -> httpx.AsyncClient:
+    global _http_client
+    if _http_client is None or _http_client.is_closed:
+        _http_client = httpx.AsyncClient(
+            timeout=REQUEST_TIMEOUT,
+            headers={"User-Agent": USER_AGENT},
+            follow_redirects=True,
+        )
+    return _http_client
+
+
+def _err(e: Exception, service: str) -> str:
+    if isinstance(e, httpx.HTTPStatusError):
+        code = e.response.status_code
+        if code == 404:
+            return f"❌ {service}: Nem található. Ellenőrizze az azonosítót."
+        if code == 429:
+            return f"❌ {service}: Túl sok kérés. Próbálja újra pár másodperc múlva."
+        return f"❌ {service}: API hiba ({code})"
+    if isinstance(e, httpx.TimeoutException):
+        return f"❌ {service}: Időtúllépés. Próbálja újra."
+    return f"❌ {service}: {type(e).__name__}: {e}"
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# TOOL 1: biomed_search_drug — ChEMBL
+# ═══════════════════════════════════════════════════════════════════════════════
+
+@mcp.tool()
+async def biomed_search_drug(query: str, limit: int = 5) -> str:
+    """Gyógyszer vagy hatóanyag keresése a ChEMBL adatbázisban.
+
+    Args:
+        query: Gyógyszer vagy hatóanyag neve, vagy CHEMBL ID (pl. 'ibuprofen', 'metformin', 'CHEMBL25')
+        limit: Max eredmények száma (1-20, default: 5)
+    """
+    http = _http()
+    try:
+        resp = await http.get(f"{CHEMBL_BASE}/molecule/search.json", params={"q": query, "limit": min(limit, 20)})
+        resp.raise_for_status()
+        data = resp.json()
+    except Exception as e:
+        return _err(e, "ChEMBL")
+
+    molecules = data.get("molecules", [])
+    if not molecules:
+        return f"Nincs találat a(z) '{query}' keresésre a ChEMBL-ben."
+
+    lines = [f"## 💊 ChEMBL találatok: '{query}'\n"]
+    for mol in molecules:
+        name = mol.get("pref_name") or mol.get("molecule_chembl_id", "N/A")
+        cid = mol.get("molecule_chembl_id", "")
+        mol_type = mol.get("molecule_type", "N/A")
+        max_phase = mol.get("max_phase", "N/A")
+        props = mol.get("molecule_properties") or {}
+        mw = props.get("full_mwt", "N/A")
+        phase_emoji = {0: "🔬", 0.5: "🔬", 1: "⚗️", 2: "🧪", 3: "📋", 4: "✅"}.get(max_phase, "❓")
+
+        lines.append(f"### {name} (`{cid}`)")
+        lines.append(f"- **Típus**: {mol_type} | **Molekulatömeg**: {mw}")
+        lines.append(f"- **Max klinikai fázis**: {phase_emoji} {max_phase}")
+        lines.append(f"- 🔗 [ChEMBL](https://www.ebi.ac.uk/chembl/compound_report_card/{cid}/)")
+        lines.append("")
+
+    lines.append(MEDICAL_DISCLAIMER)
+    return "\n".join(lines)
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# TOOL 2: biomed_drug_mechanisms — ChEMBL
+# ═══════════════════════════════════════════════════════════════════════════════
+
+@mcp.tool()
+async def biomed_drug_mechanisms(chembl_id: str) -> str:
+    """Gyógyszer hatásmechanizmusának lekérdezése a ChEMBL-ből.
+
+    Args:
+        chembl_id: ChEMBL azonosító (pl. 'CHEMBL25' az ibuprofen esetén)
+    """
+    http = _http()
+    try:
+        resp = await http.get(f"{CHEMBL_BASE}/mechanism.json", params={"molecule_chembl_id": chembl_id, "limit": 20})
+        resp.raise_for_status()
+        data = resp.json()
+    except Exception as e:
+        return _err(e, "ChEMBL Mechanism")
+
+    mechs = data.get("mechanisms", [])
+    if not mechs:
+        return f"Nincs hatásmechanizmus adat a(z) `{chembl_id}` molekulához."
+
+    lines = [f"## ⚙️ Hatásmechanizmusok: `{chembl_id}`\n"]
+    for m in mechs:
+        lines.append(f"### {m.get('mechanism_of_action', 'N/A')}")
+        lines.append(f"- **Hatástípus**: {m.get('action_type', 'N/A')}")
+        lines.append(f"- **Célpont**: `{m.get('target_chembl_id', 'N/A')}`")
+        if m.get("mechanism_comment"):
+            lines.append(f"- **Megjegyzés**: {m['mechanism_comment']}")
+        lines.append("")
+
+    lines.append(MEDICAL_DISCLAIMER)
+    return "\n".join(lines)
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# TOOL 3: biomed_search_literature — Europe PMC
+# ═══════════════════════════════════════════════════════════════════════════════
+
+@mcp.tool()
+async def biomed_search_literature(query: str, limit: int = 10, only_open_access: bool = False, sort: str = "RELEVANCE") -> str:
+    """Tudományos irodalom keresés az Europe PMC-ben (30M+ cikk, PubMed, PMC, preprintek).
+
+    Args:
+        query: Keresési kifejezés (pl. 'metformin diabetes efficacy', 'mast cell tumor mRNA vaccine')
+        limit: Max eredmények (1-25, default: 10)
+        only_open_access: Csak nyílt hozzáférésű cikkek (default: false)
+        sort: Rendezés: 'RELEVANCE' vagy 'DATE'
+    """
+    http = _http()
+    q = query
+    if only_open_access:
+        q += " AND OPEN_ACCESS:y"
+
+    try:
+        resp = await http.get(f"{EPMC_BASE}/search", params={
+            "query": q, "resultType": "core", "pageSize": min(limit, 25),
+            "sort": "date" if sort == "DATE" else "", "format": "json",
+        })
+        resp.raise_for_status()
+        data = resp.json()
+    except Exception as e:
+        return _err(e, "Europe PMC")
+
+    results = data.get("resultList", {}).get("result", [])
+    hit_count = data.get("hitCount", 0)
+    if not results:
+        return f"Nincs találat a(z) '{query}' keresésre."
+
+    lines = [f"## 📚 Irodalmi találatok: '{query}'"]
+    lines.append(f"*{hit_count} találat, {len(results)} megjelenítve*\n")
+
+    for i, r in enumerate(results, 1):
+        is_oa = "🔓" if r.get("isOpenAccess") == "Y" else "🔒"
+        cited = r.get("citedByCount", 0)
+        abstract = r.get("abstractText", "")
+
+        lines.append(f"### {i}. {r.get('title', 'N/A')} {is_oa}")
+        lines.append(f"**{r.get('authorString', 'N/A')}** — *{r.get('journalTitle', 'N/A')}* ({r.get('pubYear', 'N/A')})")
+        if cited:
+            lines.append(f"📊 Idézve: {cited}x")
+        if abstract:
+            lines.append(f"\n> {abstract[:400]}{'...' if len(abstract) > 400 else ''}\n")
+        if r.get("pmid"):
+            lines.append(f"🔗 [PubMed](https://pubmed.ncbi.nlm.nih.gov/{r['pmid']}/)")
+        if r.get("doi"):
+            lines.append(f"🔗 [DOI](https://doi.org/{r['doi']})")
+        lines.append("")
+
+    lines.append(MEDICAL_DISCLAIMER)
+    return "\n".join(lines)
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# TOOL 4: biomed_disease_info — Open Targets
+# ═══════════════════════════════════════════════════════════════════════════════
+
+@mcp.tool()
+async def biomed_disease_info(disease_name: str, limit: int = 10) -> str:
+    """Betegség-célpont asszociációk az Open Targets platformból.
+
+    Args:
+        disease_name: Betegség neve angolul (pl. 'diabetes mellitus', 'breast cancer')
+        limit: Max célpont-asszociációk (1-25, default: 10)
+    """
+    http = _http()
+
+    try:
+        resp = await http.post(OPENTARGETS_GQL, json={
+            "query": """query($q:String!){search(queryString:$q,entityNames:["disease"],page:{index:0,size:3}){hits{id name description}}}""",
+            "variables": {"q": disease_name},
+        })
+        resp.raise_for_status()
+        hits = resp.json().get("data", {}).get("search", {}).get("hits", [])
+    except Exception as e:
+        return _err(e, "Open Targets")
+
+    if not hits:
+        return f"Nincs találat a(z) '{disease_name}' betegségre."
+
+    disease = hits[0]
+    disease_id = disease["id"]
+
+    try:
+        resp = await http.post(OPENTARGETS_GQL, json={
+            "query": """query($id:String!,$n:Int!){disease(efoId:$id){id name description associatedTargets(page:{index:0,size:$n}){count rows{target{id approvedSymbol approvedName}score datatypeScores{id score}}}}}""",
+            "variables": {"id": disease_id, "n": min(limit, 25)},
+        })
+        resp.raise_for_status()
+        dd = resp.json().get("data", {}).get("disease", {})
+    except Exception as e:
+        return _err(e, "Open Targets")
+
+    if not dd:
+        return f"Nem sikerült adatokat lekérni."
+
+    assoc = dd.get("associatedTargets", {})
+    rows = assoc.get("rows", [])
+
+    lines = [f"## 🏥 {dd.get('name', disease_name)}", f"**EFO ID**: `{disease_id}`\n"]
+    desc = dd.get("description") or ""
+    if desc:
+        lines.append(f"> {desc[:500]}{'...' if len(desc) > 500 else ''}\n")
+    lines.append(f"### Célpontok ({assoc.get('count', 0)} összesen, {len(rows)} megjelenítve)\n")
+
+    dtype_labels = {"genetic_association": "🧬", "known_drug": "💊", "literature": "📚", "rna_expression": "🧪", "animal_model": "🐭"}
+    for row in rows:
+        tgt = row.get("target", {})
+        score = row.get("score", 0)
+        bar = "█" * int(score * 20) + "░" * (20 - int(score * 20))
+        ev = " ".join(f"{dtype_labels.get(d['id'], '·')}{d['score']:.1f}" for d in row.get("datatypeScores", []) if d["score"] > 0)
+        lines.append(f"**{tgt.get('approvedSymbol', '?')}** — {tgt.get('approvedName', '?')}")
+        lines.append(f"  `{bar}` {score:.3f} {ev}")
+        lines.append("")
+
+    lines.append(MEDICAL_DISCLAIMER)
+    return "\n".join(lines)
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# TOOL 5: biomed_protein_info — UniProt
+# ═══════════════════════════════════════════════════════════════════════════════
+
+@mcp.tool()
+async def biomed_protein_info(query: str, organism: str = "human") -> str:
+    """Fehérje információ a UniProt-ból.
+
+    Args:
+        query: UniProt accession (pl. 'P00520') vagy fehérje/gén név (pl. 'BRCA1', 'insulin receptor')
+        organism: Organizmus (pl. 'human', 'mouse', 'dog')
+    """
+    http = _http()
+    q = query.strip()
+    is_acc = len(q) <= 10 and q.replace("_", "").isalnum() and q[0].isalpha() and " " not in q
+
+    try:
+        if is_acc:
+            resp = await http.get(f"{UNIPROT_BASE}/uniprotkb/{q}.json")
+            resp.raise_for_status()
+            entries = [resp.json()]
+        else:
+            org_map = {"human": "9606", "mouse": "10090", "rat": "10116", "dog": "9615", "cat": "9685"}
+            tax = org_map.get(organism.lower(), "")
+            sq = f"({q})" + (f" AND (organism_id:{tax})" if tax else "")
+            resp = await http.get(f"{UNIPROT_BASE}/uniprotkb/search", params={
+                "query": sq, "format": "json", "size": 3,
+                "fields": "accession,protein_name,gene_names,organism_name,length,cc_function,cc_subcellular_location,cc_disease,xref_alphafolddb",
+            })
+            resp.raise_for_status()
+            entries = resp.json().get("results", [])
+    except Exception as e:
+        return _err(e, "UniProt")
+
+    if not entries:
+        return f"Nincs találat a(z) '{query}' keresésre a UniProt-ban."
+
+    lines = [f"## 🧬 UniProt: '{query}'\n"]
+    for entry in entries[:3]:
+        acc = entry.get("primaryAccession", "N/A")
+        pn = entry.get("proteinDescription", {})
+        name = "N/A"
+        if pn.get("recommendedName"):
+            name = pn["recommendedName"].get("fullName", {}).get("value", "N/A")
+        elif pn.get("submissionNames"):
+            name = pn["submissionNames"][0].get("fullName", {}).get("value", "N/A")
+
+        genes = entry.get("genes", [])
+        gene = genes[0].get("geneName", {}).get("value", "N/A") if genes else "N/A"
+
+        lines.append(f"### {name}")
+        lines.append(f"- **Accession**: `{acc}` | **Gén**: {gene}")
+        lines.append(f"- **Organizmus**: {entry.get('organism', {}).get('scientificName', 'N/A')}")
+        lines.append(f"- **Hossz**: {entry.get('sequence', {}).get('length', 'N/A')} aa")
+
+        for c in entry.get("comments", []):
+            if c.get("commentType") == "FUNCTION":
+                texts = c.get("texts", [])
+                if texts:
+                    ft = texts[0].get("value", "")
+                    lines.append(f"- **Funkció**: {ft[:400]}{'...' if len(ft) > 400 else ''}")
+            elif c.get("commentType") == "DISEASE":
+                d = c.get("disease", {})
+                if d.get("diseaseId"):
+                    lines.append(f"- **Betegség**: {d['diseaseId']}")
+
+        lines.append(f"- 🔗 [UniProt](https://www.uniprot.org/uniprot/{acc})")
+        lines.append("")
+
+    lines.append(MEDICAL_DISCLAIMER)
+    return "\n".join(lines)
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# TOOL 6: biomed_protein_structure — AlphaFold DB
+# ═══════════════════════════════════════════════════════════════════════════════
+
+@mcp.tool()
+async def biomed_protein_structure(uniprot_id: str) -> str:
+    """AlphaFold prediktált fehérjeszerkezet lekérdezése.
+
+    Args:
+        uniprot_id: UniProt accession kód (pl. 'P00520', 'Q5VSL9')
+    """
+    http = _http()
+    try:
+        resp = await http.get(f"{ALPHAFOLD_BASE}/prediction/{uniprot_id}")
+        resp.raise_for_status()
+        data = resp.json()
+    except Exception as e:
+        return _err(e, "AlphaFold DB")
+
+    entries = data if isinstance(data, list) else [data]
+    if not entries:
+        return f"Nincs AlphaFold predikció a(z) `{uniprot_id}` fehérjéhez."
+
+    lines = [f"## 🔮 AlphaFold: `{uniprot_id}`\n"]
+    for entry in entries:
+        plddt = entry.get("globalMetricValue") or entry.get("confidenceAvgLocalScore", "N/A")
+        if isinstance(plddt, (int, float)):
+            conf = "🟢 Nagyon magas" if plddt >= 90 else "🟡 Magas" if plddt >= 70 else "🟠 Közepes" if plddt >= 50 else "🔴 Alacsony"
+        else:
+            conf = "N/A"
+
+        lines.append(f"### {entry.get('entryId', 'N/A')}")
+        lines.append(f"- **Gén**: {entry.get('gene', 'N/A')} | **Organizmus**: {entry.get('organismScientificName', 'N/A')}")
+        lines.append(f"- **pLDDT**: {plddt} — {conf}")
+        if entry.get("pdbUrl"):
+            lines.append(f"- 📥 [PDB]({entry['pdbUrl']})")
+        if entry.get("cifUrl"):
+            lines.append(f"- 📥 [mmCIF]({entry['cifUrl']})")
+        lines.append(f"- 🔗 [AlphaFold](https://alphafold.ebi.ac.uk/entry/{uniprot_id})")
+        lines.append("")
+
+    lines.append(MEDICAL_DISCLAIMER)
+    return "\n".join(lines)
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# TOOL 7: biomed_drug_adverse_events — OpenFDA
+# ═══════════════════════════════════════════════════════════════════════════════
+
+@mcp.tool()
+async def biomed_drug_adverse_events(drug_name: str, limit: int = 10) -> str:
+    """Gyógyszer mellékhatások az OpenFDA FAERS adatbázisából.
+
+    Args:
+        drug_name: Gyógyszer neve angolul (pl. 'ibuprofen', 'metformin')
+        limit: Max mellékhatások száma (1-25, default: 10)
+    """
+    http = _http()
+    try:
+        resp = await http.get(f"{OPENFDA_BASE}/drug/event.json", params={
+            "search": f'patient.drug.medicinalproduct:"{drug_name}"',
+            "count": "patient.reaction.reactionmeddrapt.exact",
+            "limit": min(limit, 25),
+        })
+        resp.raise_for_status()
+        data = resp.json()
+    except Exception as e:
+        return _err(e, "OpenFDA")
+
+    results = data.get("results", [])
+    if not results:
+        return f"Nincs mellékhatás-adat a(z) '{drug_name}' gyógyszerhez."
+
+    total = sum(r.get("count", 0) for r in results)
+    lines = [f"## ⚠️ Mellékhatások: '{drug_name}'", f"*FDA FAERS — {total:,} jelentés*\n"]
+
+    for r in results:
+        count = r.get("count", 0)
+        pct = count / total * 100 if total else 0
+        bar = "█" * int(pct / 5) + "░" * (20 - int(pct / 5))
+        lines.append(f"- **{r.get('term', 'N/A')}**: {count:,} (`{bar}` {pct:.1f}%)")
+
+    lines.append(f"\n*Jelentett mellékhatások, nem feltétlenül ok-okozati.*")
+    lines.append(MEDICAL_DISCLAIMER)
+    return "\n".join(lines)
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# TOOL 8: biomed_find_alternatives — ChEMBL
+# ═══════════════════════════════════════════════════════════════════════════════
+
+@mcp.tool()
+async def biomed_find_alternatives(drug_name: str) -> str:
+    """Generikus alternatívák keresése azonos célpontú molekulák alapján.
+
+    Args:
+        drug_name: Gyógyszer vagy hatóanyag neve (pl. 'ibuprofen', 'omeprazole')
+    """
+    http = _http()
+
+    try:
+        resp = await http.get(f"{CHEMBL_BASE}/molecule/search.json", params={"q": drug_name, "limit": 1})
+        resp.raise_for_status()
+        molecules = resp.json().get("molecules", [])
+    except Exception as e:
+        return _err(e, "ChEMBL")
+
+    if not molecules:
+        return f"Nem található a(z) '{drug_name}' a ChEMBL-ben."
+
+    original = molecules[0]
+    orig_id = original.get("molecule_chembl_id", "")
+    orig_name = original.get("pref_name") or drug_name
+
+    try:
+        resp = await http.get(f"{CHEMBL_BASE}/mechanism.json", params={"molecule_chembl_id": orig_id, "limit": 5})
+        resp.raise_for_status()
+        mechs = resp.json().get("mechanisms", [])
+    except Exception as e:
+        return _err(e, "ChEMBL")
+
+    target_ids = list(set(m["target_chembl_id"] for m in mechs if m.get("target_chembl_id")))
+
+    lines = [f"## 💊 Alternatívák: '{orig_name}' (`{orig_id}`)"]
+    if original.get("atc_classifications"):
+        lines.append(f"**ATC**: {', '.join(original['atc_classifications'])}")
+
+    if not target_ids:
+        lines.append("\n⚠️ Nem találtam célpont-információt.")
+        lines.append(MEDICAL_DISCLAIMER)
+        return "\n".join(lines)
+
+    lines.append(f"**Célpont(ok)**: {', '.join(target_ids)}\n")
+
+    seen = set()
+    alts = []
+    for tid in target_ids[:3]:
+        try:
+            resp = await http.get(f"{CHEMBL_BASE}/mechanism.json", params={"target_chembl_id": tid, "limit": 20})
+            resp.raise_for_status()
+            for m in resp.json().get("mechanisms", []):
+                mid = m.get("molecule_chembl_id", "")
+                if mid and mid != orig_id and mid not in seen:
+                    seen.add(mid)
+                    alts.append(m)
+        except Exception:
+            continue
+
+    if alts:
+        lines.append(f"### Azonos célpontú molekulák ({len(alts)})\n")
+        for a in alts[:15]:
+            lines.append(f"- `{a['molecule_chembl_id']}` — {a.get('mechanism_of_action', 'N/A')} ({a.get('action_type', '')})")
+    else:
+        lines.append("Nem találtam alternatív molekulákat.")
+
+    lines.append(MEDICAL_DISCLAIMER)
+    return "\n".join(lines)
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# TOOL 9: biomed_drug_info — Open Targets
+# ═══════════════════════════════════════════════════════════════════════════════
+
+@mcp.tool()
+async def biomed_drug_info(drug_name: str) -> str:
+    """Gyógyszer részletes információi az Open Targets-ből (indikációk, mechanizmus, visszavonás).
+
+    Args:
+        drug_name: Gyógyszer neve angolul (pl. 'warfarin', 'metformin')
+    """
+    http = _http()
+
+    try:
+        resp = await http.post(OPENTARGETS_GQL, json={
+            "query": """query($q:String!){search(queryString:$q,entityNames:["drug"],page:{index:0,size:3}){hits{id name description}}}""",
+            "variables": {"q": drug_name},
+        })
+        resp.raise_for_status()
+        hits = resp.json().get("data", {}).get("search", {}).get("hits", [])
+    except Exception as e:
+        return _err(e, "Open Targets")
+
+    if not hits:
+        return f"Nincs találat a(z) '{drug_name}' gyógyszerre."
+
+    drug_id = hits[0]["id"]
+
+    try:
+        resp = await http.post(OPENTARGETS_GQL, json={
+            "query": """query($id:String!){drug(chemblId:$id){id name description drugType maximumClinicalTrialPhase hasBeenWithdrawn withdrawnNotice{year reason countries}mechanismsOfAction{rows{mechanismOfAction actionType targets{id approvedSymbol approvedName}}}indications{count rows{disease{id name}maxPhaseForIndication}}}}""",
+            "variables": {"id": drug_id},
+        })
+        resp.raise_for_status()
+        d = resp.json().get("data", {}).get("drug")
+    except Exception as e:
+        return _err(e, "Open Targets")
+
+    if not d:
+        return f"Nem sikerült részletes adatokat lekérni."
+
+    lines = [f"## 💊 {d.get('name', drug_name)}"]
+    lines.append(f"**ChEMBL**: `{d.get('id', '?')}` | **Típus**: {d.get('drugType', '?')} | **Fázis**: {d.get('maximumClinicalTrialPhase', '?')}")
+
+    if d.get("hasBeenWithdrawn"):
+        wn = d.get("withdrawnNotice") or {}
+        lines.append(f"⚠️ **VISSZAVONVA** ({wn.get('year', '?')}) — {wn.get('reason', 'N/A')}")
+
+    desc = d.get("description") or ""
+    if desc:
+        lines.append(f"\n> {desc[:500]}{'...' if len(desc) > 500 else ''}\n")
+
+    moa = d.get("mechanismsOfAction", {}).get("rows", [])
+    if moa:
+        lines.append("### Hatásmechanizmusok\n")
+        for m in moa:
+            targets = ", ".join(f"{t.get('approvedSymbol', '?')}" for t in m.get("targets", []))
+            lines.append(f"- **{m.get('mechanismOfAction', '?')}** [{m.get('actionType', '')}] → {targets or 'N/A'}")
+        lines.append("")
+
+    indications = d.get("indications", {}).get("rows", [])
+    if indications:
+        lines.append(f"### Indikációk ({d.get('indications', {}).get('count', 0)})\n")
+        pe = {1: "⚗️", 2: "🧪", 3: "📋", 4: "✅"}
+        for ind in indications[:15]:
+            phase = ind.get("maxPhaseForIndication", "?")
+            lines.append(f"- {pe.get(phase, '❓')} **{ind.get('disease', {}).get('name', '?')}** (fázis {phase})")
+        lines.append("")
+
+    lines.append(MEDICAL_DISCLAIMER)
+    return "\n".join(lines)
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# TOOL 10: biomed_ogyei_search — OGYÉI magyar gyógyszeradatbázis
+# ═══════════════════════════════════════════════════════════════════════════════
+
+@mcp.tool()
+async def biomed_ogyei_search(query: str, limit: int = 20) -> str:
+    """Gyógyszer keresés az OGYÉI magyar gyógyszeradatbázisban.
+
+    Args:
+        query: Gyógyszernév, hatóanyag, vagy ATC kód (pl. 'Algoflex', 'ibuprofen', 'M01AE01')
+        limit: Max találatok (1-40, default: 20)
+    """
+    http = _http()
+
+    # Step 1: Get CSRF token and session cookie
+    try:
+        page_resp = await http.get(f"{OGYEI_BASE}/gyogyszeradatbazis/")
+        page_resp.raise_for_status()
+        page_html = page_resp.text
+    except Exception as e:
+        return _err(e, "OGYÉI")
+
+    csrf_match = re.search(r'name="csrft"\s+value="([^"]+)"', page_html)
+    if not csrf_match:
+        return "❌ OGYÉI: Nem sikerült CSRF tokent kinyerni."
+    csrf = csrf_match.group(1)
+
+    # Step 2: Search with freetext
+    try:
+        cookies = {c.name: c.value for c in page_resp.cookies.jar}
+        search_resp = await http.get(f"{OGYEI_BASE}/index.php", params={
+            "csrft": csrf,
+            "url": "gyogyszeradatbazis",
+            "action": "process",
+            "ordering": "name_str",
+            "freetext": query,
+        }, cookies=cookies)
+        search_resp.raise_for_status()
+    except Exception as e:
+        return _err(e, "OGYÉI keresés")
+
+    # Step 3: Parse results HTML
+    soup = BeautifulSoup(search_resp.text, "html.parser")
+
+    count_span = soup.find("span", class_="filter__result-count")
+    total_text = count_span.get_text(strip=True) if count_span else ""
+
+    result_rows = soup.find_all("div", class_="table__line")
+    if not result_rows:
+        return f"Nincs találat a(z) '{query}' keresésre az OGYÉI-ben."
+
+    lines = [f"## 🇭🇺 OGYÉI találatok: '{query}'"]
+    if total_text:
+        lines.append(f"*{total_text}*\n")
+
+    for row in result_rows[:limit]:
+        cells = row.find_all("div", class_="cell")
+        if len(cells) < 5:
+            continue
+
+        link_tag = cells[0].find("a")
+        name = link_tag.get_text(strip=True) if link_tag else cells[0].get_text(strip=True)
+        item_id = ""
+        if link_tag and "item=" in link_tag.get("href", ""):
+            item_id = link_tag["href"].split("item=")[-1]
+
+        agent = cells[1].get_text(strip=True)
+        atc = cells[2].get_text(strip=True)
+        holder = cells[3].get_text(strip=True)
+        status = cells[4].get_text(strip=True).replace("\n", " ").strip()
+        # Clean up: remove the "..." button text
+        status = re.sub(r'\s*\.\.\.\s*$', '', status).strip()
+
+        lines.append(f"### {name}")
+        lines.append(f"- **Hatóanyag**: {agent}")
+        lines.append(f"- **ATC**: {atc} | **Forgalmazó**: {holder} | **Státusz**: {status}")
+        if item_id:
+            lines.append(f"- 🔗 [Részletek](https://ogyei.gov.hu/gyogyszeradatbazis&action=show_details&item={item_id}) | `item_id: {item_id}`")
+        lines.append("")
+
+    lines.append("*Használja a `biomed_ogyei_details` toolt az item_id-vel a részletes adatokért.*")
+    lines.append(MEDICAL_DISCLAIMER)
+    return "\n".join(lines)
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# TOOL 11: biomed_ogyei_details — OGYÉI részletek
+# ═══════════════════════════════════════════════════════════════════════════════
+
+@mcp.tool()
+async def biomed_ogyei_details(item_id: str) -> str:
+    """OGYÉI gyógyszer részletes adatlapja (hatóanyag, forgalmazó, kiszerelések, betegtájékoztató).
+
+    Args:
+        item_id: OGYÉI item azonosító (pl. '19165') — a biomed_ogyei_search eredményéből
+    """
+    http = _http()
+
+    try:
+        resp = await http.get(f"{OGYEI_BASE}/gyogyszeradatbazis&action=show_details&item={item_id}")
+        resp.raise_for_status()
+    except Exception as e:
+        return _err(e, "OGYÉI részletek")
+
+    soup = BeautifulSoup(resp.text, "html.parser")
+
+    # Title
+    title_tag = soup.find("h3", class_="gy-content__title")
+    title = title_tag.get_text(strip=True) if title_tag else f"OGYÉI #{item_id}"
+
+    lines = [f"## 🇭🇺 {title}\n"]
+
+    # Key-value fields from top table
+    top_table = soup.find("div", class_="gy-content__top-table")
+    if top_table:
+        for row in top_table.find_all("div", class_="top-table__line"):
+            label_tag = row.find("span", class_="line__title")
+            value_tag = row.find("span", class_="line__desc")
+            if label_tag and value_tag:
+                label = label_tag.get_text(strip=True)
+                value = value_tag.get_text(strip=True)
+                if value:
+                    lines.append(f"- **{label}**: {value}")
+
+    lines.append("")
+
+    # Documents (PIL, SmPC)
+    doc_links = soup.find_all("a", href=re.compile(r"/kiseroirat/"))
+    if doc_links:
+        lines.append("### Dokumentumok\n")
+        for link in doc_links:
+            href = link.get("href", "")
+            text = link.get_text(strip=True)
+            if not href.startswith("http"):
+                href = f"https://ogyei.gov.hu{href}"
+            lines.append(f"- 📄 [{text}]({href})")
+        lines.append("")
+
+    # Allergen content tables (lactose, gluten, benzoate)
+    allergen_tables = soup.find_all("table")
+    for table in allergen_tables:
+        caption = table.find("caption")
+        if caption:
+            cap_text = caption.get_text(strip=True)
+            if any(kw in cap_text.lower() for kw in ("laktóz", "búza", "benzoát", "allergén")):
+                lines.append(f"### {cap_text}\n")
+                for tr in table.find_all("tr")[1:]:  # skip header
+                    tds = tr.find_all("td")
+                    if tds:
+                        lines.append(f"- {' | '.join(td.get_text(strip=True) for td in tds)}")
+                lines.append("")
+
+    # Substitutability section
+    subst_section = soup.find("div", class_=re.compile(r"helyettesit"))
+    if not subst_section:
+        # Try finding by text
+        for h in soup.find_all(["h3", "h4"]):
+            if "helyettesít" in h.get_text().lower():
+                subst_section = h.find_next("div")
+                break
+    if subst_section:
+        lines.append("### Helyettesíthetőség\n")
+        lines.append(subst_section.get_text(strip=True)[:500])
+        lines.append("")
+
+    # Pack sizes table
+    pack_tables = soup.find_all("div", class_=re.compile(r"kiszerel"))
+    if not pack_tables:
+        for h in soup.find_all(["h3", "h4"]):
+            if "kiszerelés" in h.get_text().lower():
+                pack_tables = [h.find_next("div")]
+                break
+    for pt in pack_tables:
+        if pt:
+            pack_rows = pt.find_all("div", class_="table__line")
+            if pack_rows:
+                lines.append("### Kiszerelések\n")
+                for pr in pack_rows[:10]:
+                    cells = pr.find_all("div", class_="cell")
+                    if cells:
+                        lines.append(f"- {' | '.join(c.get_text(strip=True) for c in cells[:4])}")
+                lines.append("")
+
+    lines.append(f"🔗 [Teljes adatlap az OGYÉI-n](https://ogyei.gov.hu/gyogyszeradatbazis&action=show_details&item={item_id})")
+    lines.append(MEDICAL_DISCLAIMER)
+    return "\n".join(lines)
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# Landing page
+# ═══════════════════════════════════════════════════════════════════════════════
+
+def _build_landing(lang: str) -> str:
+    hu = lang == "hu"
+    return f"""<!DOCTYPE html>
+<html lang="{'hu' if hu else 'en'}">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{'BioMedMCP — Adatokon alapuló diagnózis-segítő a chatbotodban' if hu else 'BioMedMCP — Data-Backed Diagnostic Support in Your AI Chatbot'}</title>
+<meta name="description" content="{'A chatbotod adatok nélkül találgat. A BioMedMCP 7 orvosi adatbázissal ruházza fel — diagnózis-segítő, tünetkereső, gyógyszertájékoztató, tudományos irodalom, egy kattintással.' if hu else 'Your chatbot is guessing without data. BioMedMCP equips it with 7 medical databases — diagnostic support, symptom lookup, drug info, scientific literature, one click setup.'}">
+<meta name="keywords" content="{'gyógyszer kereső, mellékhatások, hatóanyag, orvosi adatbázis, MCP szerver, ChatGPT orvosi, Claude orvosi, informált beteg, OGYÉI, ChEMBL, PubMed' if hu else 'drug search, side effects, active ingredients, medical database, MCP server, ChatGPT medical, Claude medical, informed patient, ChEMBL, PubMed, OpenFDA'}">
+<meta property="og:title" content="BioMedMCP — {'Felkészült páciens asszisztens' if hu else 'Informed Patient Assistant'}">
+<meta property="og:description" content="{'7 orvosi adatbázis a chatbotodban. Diagnózis-segítő, nem találgatás.' if hu else '7 medical databases in your chatbot. Diagnostic support, not guesswork.'}">
+<meta property="og:type" content="website">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {{
+    --primary: #10b981;
+    --primary-dim: rgba(16, 185, 129, 0.15);
+    --accent-blue: #3b82f6;
+    --accent-purple: #8b5cf6;
+    --bg: #050505;
+    --bg-card: rgba(10, 10, 10, 0.7);
+    --text: #f0f0f0;
+    --text-dim: #a0a0a0;
+    --border: rgba(255, 255, 255, 0.06);
+  }}
+  * {{ margin: 0; padding: 0; box-sizing: border-box; }}
+  body {{ font-family: 'Inter', -apple-system, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; overflow-x: hidden; }}
+  .ambient {{ position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }}
+  .orb {{ position: absolute; border-radius: 50%; filter: blur(120px); opacity: 0.2; animation: f 14s ease-in-out infinite alternate; }}
+  .orb-1 {{ background: var(--primary); width: 600px; height: 600px; top: -200px; left: -200px; }}
+  .orb-2 {{ background: var(--accent-blue); width: 500px; height: 500px; bottom: -150px; right: -150px; animation-delay: 4s; }}
+  .orb-3 {{ background: var(--accent-purple); width: 350px; height: 350px; top: 40%; left: 50%; opacity: 0.12; animation-delay: 7s; }}
+  @keyframes f {{ 0%{{transform:translate(0,0) scale(1)}} 50%{{transform:translate(30px,-40px) scale(1.05)}} 100%{{transform:translate(-20px,20px) scale(.97)}} }}
+  .content {{ position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; padding: 3rem 1.5rem 2rem; min-height: 100vh; }}
+  .lang-switch {{ position: absolute; top: 1.2rem; right: 1.5rem; }}
+  .lang-switch a {{ color: var(--text-dim); text-decoration: none; font-size: .8rem; padding: .3rem .6rem; border: 1px solid var(--border); border-radius: 6px; transition: all .2s; }}
+  .lang-switch a:hover {{ color: var(--primary); border-color: rgba(16,185,129,.3); }}
+  .hero {{ text-align: center; max-width: 720px; margin-bottom: 2.5rem; }}
+  .hero h1 {{ font-size: 2.6rem; font-weight: 800; letter-spacing: -0.03em; background: linear-gradient(135deg, #059669, var(--primary), var(--accent-blue)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; margin-bottom: 0.8rem; line-height: 1.15; }}
+  .hero .tagline {{ font-size: 1.2rem; color: var(--text); font-weight: 500; margin-bottom: 1rem; line-height: 1.5; }}
+  .hero .sub {{ font-size: 0.95rem; color: var(--text-dim); line-height: 1.8; font-weight: 300; max-width: 600px; margin: 0 auto; }}
+  .hero .disclaimer {{ display: inline-block; font-size: 0.75rem; color: #ef4444; margin-top: 1.2rem; font-weight: 500; padding: .3rem .8rem; border: 1px solid rgba(239,68,68,.2); border-radius: 999px; background: rgba(239,68,68,.06); }}
+  .badges {{ display: flex; gap: 0.4rem; flex-wrap: wrap; justify-content: center; margin-top: 1.2rem; }}
+  .badges span {{ background: var(--primary-dim); padding: 0.25rem 0.7rem; border-radius: 999px; font-size: 0.75rem; color: var(--primary); border: 1px solid rgba(16,185,129,0.15); font-weight: 500; }}
+  .problem {{ max-width: 720px; width: 100%; margin-bottom: 2.5rem; text-align: center; }}
+  .problem h2 {{ font-size: 1.3rem; font-weight: 700; margin-bottom: 1rem; }}
+  .problem .steps {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; text-align: left; }}
+  .step {{ background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px; padding: 1.2rem; }}
+  .step .num {{ font-size: 1.8rem; font-weight: 800; color: var(--primary); opacity: .4; margin-bottom: .3rem; }}
+  .step h3 {{ font-size: .9rem; font-weight: 600; margin-bottom: .3rem; }}
+  .step p {{ font-size: .8rem; color: var(--text-dim); line-height: 1.5; }}
+  .cards {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1.2rem; max-width: 960px; width: 100%; margin-bottom: 2.5rem; }}
+  .card {{ background: var(--bg-card); backdrop-filter: blur(16px); border: 1px solid var(--border); border-radius: 16px; padding: 1.4rem; position: relative; overflow: hidden; transition: border-color .3s; }}
+  .card::before {{ content: ''; position: absolute; top: 0; left: 0; right: 0; height: 1px; background: linear-gradient(90deg, transparent, rgba(255,255,255,.06), transparent); }}
+  .card:hover {{ border-color: rgba(16,185,129,.25); }}
+  .card h3 {{ font-size: 1rem; font-weight: 600; margin-bottom: .4rem; }}
+  .card p {{ font-size: .82rem; color: var(--text-dim); margin-bottom: .8rem; line-height: 1.5; }}
+  .card code {{ display: block; background: rgba(0,0,0,.5); padding: .65rem; border-radius: 8px; font-size: .7rem; color: var(--primary); word-break: break-all; margin-bottom: .7rem; max-height: 110px; overflow-y: auto; white-space: pre-wrap; border: 1px solid var(--border); }}
+  .btn {{ display: block; width: 100%; padding: .5rem; border-radius: 8px; font-size: .82rem; font-weight: 500; border: none; cursor: pointer; background: linear-gradient(135deg, var(--primary), #059669); color: #050505; transition: opacity .2s; text-align: center; }}
+  .btn:hover {{ opacity: .85; }}
+  .btn.copied {{ background: var(--accent-blue); color: white; }}
+  .tools {{ max-width: 720px; width: 100%; margin-bottom: 2rem; background: var(--bg-card); backdrop-filter: blur(16px); border: 1px solid var(--border); border-radius: 16px; padding: 1.5rem; }}
+  .tools h2 {{ font-size: 1.1rem; font-weight: 600; margin-bottom: .6rem; }}
+  .tools .tools-intro {{ font-size: .85rem; color: var(--text-dim); line-height: 1.6; margin-bottom: 1rem; }}
+  .tools table {{ width: 100%; border-collapse: collapse; font-size: .82rem; }}
+  .tools td, .tools th {{ padding: .45rem .6rem; border-bottom: 1px solid var(--border); text-align: left; }}
+  .tools th {{ color: var(--text-dim); font-weight: 400; font-size: .75rem; text-transform: uppercase; letter-spacing: .05em; }}
+  .tools td:first-child {{ color: var(--primary); font-family: 'SF Mono','Fira Code',monospace; font-size: .75rem; }}
+  .cat {{ color: var(--text-dim); font-size: .7rem; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; padding-top: .8rem; }}
+  footer {{ color: rgba(255,255,255,.25); font-size: .72rem; margin-top: auto; padding: 2rem 0 1rem; text-align: center; line-height: 1.6; }}
+  @media (max-width: 600px) {{ .hero h1 {{ font-size: 1.7rem; }} .cards,.problem .steps {{ grid-template-columns: 1fr; }} }}
+</style>
+</head>
+<body>
+<div class="ambient"><div class="orb orb-1"></div><div class="orb orb-2"></div><div class="orb orb-3"></div></div>
+<div class="content">
+<div class="lang-switch">
+  <a href="?lang={'en' if hu else 'hu'}">{'English' if hu else 'Magyar'}</a>
+</div>
+
+<div class="hero">
+  <h1>BioMedMCP</h1>
+  <p class="tagline">{'Adatokon alapuló válaszok a tüneteire. Segít megérteni, mi történhet — kizárni, ami valószínűtlen — és felkészülten menni orvoshoz.' if hu else 'Data-driven answers to your symptoms. Understand what may be happening — rule out what is unlikely — and see your doctor prepared.'}</p>
+  <p class="sub">{'Ha egészségügyi kérdésünk van, egyre gyakrabban fordulunk chatbotokhoz. De a chatbot önmagában — adatok nélkül — találgat. A BioMedMCP 7 orvosi adatbázissal és a legfrissebb kutatásokkal ruházza fel a Claude-ot vagy ChatGPT-t: a chatbot így már képes adatokon alapuló diagnózis-kezdeményt adni, a tüneteket valódi klinikai evidenciával összevetni, kizárni a valószínűtlen eseteket, és segíteni Önt felkészülten, a helyes kérdésekkel menni orvoshoz.' if hu else 'When health questions arise, we increasingly turn to AI chatbots. But chatbots alone — without data — are just guessing. BioMedMCP equips Claude or ChatGPT with 7 biomedical databases and the latest research: your chatbot can now provide data-backed diagnostic leads, match symptoms against real clinical evidence, rule out unlikely conditions, and help you walk into your appointment prepared with the right questions.'}</p>
+  <div class="badges">
+    <span>ChEMBL</span>
+    <span>Europe PMC</span>
+    <span>UniProt</span>
+    <span>AlphaFold</span>
+    <span>Open Targets</span>
+    <span>OpenFDA</span>
+    <span>{'OGYÉI' if hu else 'OGYÉI (HU)'}</span>
+  </div>
+  <p class="disclaimer">{'⚕️ Tájékoztató jellegű · Az orvosi konzultációt segíti, nem helyettesíti' if hu else '⚕️ Informational · Supports medical consultation, does not replace it'}</p>
+</div>
+
+<div class="problem">
+  <h2>{'Hogyan működik?' if hu else 'How does it work?'}</h2>
+  <div class="steps">
+    <div class="step">
+      <div class="num">1</div>
+      <h3>{'Csatlakoztatás' if hu else 'Connect'}</h3>
+      <p>{'Adja hozzá a BioMedMCP-t a Claude-jához vagy ChatGPT-jéhez — egyetlen kattintással.' if hu else 'Add BioMedMCP to your Claude or ChatGPT — one click setup.'}</p>
+    </div>
+    <div class="step">
+      <div class="num">2</div>
+      <h3>{'Kérdezés' if hu else 'Ask'}</h3>
+      <p>{'Kérdezzen természetesen: „Milyen mellékhatásai vannak az ibuprofennek?", „Mi az a metformin?", „Van generikus alternatíva?"' if hu else '"What are the side effects of ibuprofen?", "What is metformin?", "Are there generic alternatives?" — just ask naturally.'}</p>
+    </div>
+    <div class="step">
+      <div class="num">3</div>
+      <h3>{'Felkészülés' if hu else 'Prepare'}</h3>
+      <p>{'Az AI valódi adatokkal, tudományos forrásokkal válaszol — Ön felkészülten, jó kérdésekkel mehet az orvoshoz.' if hu else 'Your AI responds with real data and scientific sources — you go to your doctor prepared, with the right questions.'}</p>
+    </div>
+  </div>
+</div>
+
+<div class="cards">
+  <div class="card">
+    <h3>Claude Desktop</h3>
+    <p>Settings &rarr; Developer &rarr; Edit Config</p>
+    <code id="claude-config">{{
+  "mcpServers": {{
+    "biomed": {{
+      "command": "npx",
+      "args": ["-y", "mcp-remote", "MCP_URL"]
+    }}
+  }}
+}}</code>
+    <button class="btn" onclick="copyConfig('claude-config', this)">{'Konfiguráció másolása' if hu else 'Copy configuration'}</button>
+  </div>
+  <div class="card">
+    <h3>Claude Web / {'Mobil' if hu else 'Mobile'}</h3>
+    <p>claude.ai &rarr; Settings &rarr; Integrations</p>
+    <code id="claude-web-url">MCP_URL</code>
+    <button class="btn" onclick="copyConfig('claude-web-url', this)">{'URL másolása' if hu else 'Copy URL'}</button>
+  </div>
+  <div class="card">
+    <h3>ChatGPT</h3>
+    <p>Settings &rarr; More tools &rarr; Add MCP</p>
+    <code id="chatgpt-url">MCP_URL</code>
+    <button class="btn" onclick="copyConfig('chatgpt-url', this)">{'URL másolása' if hu else 'Copy URL'}</button>
+  </div>
+</div>
+
+<div class="tools">
+  <h2>{'Elérhető eszközök (11)' if hu else 'Available tools (11)'}</h2>
+  <p class="tools-intro">{'Gyógyszerek, hatóanyagok, mellékhatások, fehérjék, betegségek, tudományos cikkek — minden elérhető egyetlen AI-felületen.' if hu else 'Drugs, compounds, side effects, proteins, diseases, scientific papers — all accessible through a single AI interface.'}</p>
+  <table>
+    <tr><th>{'Eszköz' if hu else 'Tool'}</th><th>{'Leírás' if hu else 'Description'}</th></tr>
+    <tr><td colspan="2" class="cat">{'💊 Gyógyszerek' if hu else '💊 Drugs'}</td></tr>
+    <tr><td>biomed_search_drug</td><td>{'Gyógyszer/hatóanyag keresés (ChEMBL)' if hu else 'Drug/compound search (ChEMBL)'}</td></tr>
+    <tr><td>biomed_drug_mechanisms</td><td>{'Hatásmechanizmus részletek' if hu else 'Mechanism of action details'}</td></tr>
+    <tr><td>biomed_find_alternatives</td><td>{'Generikus alternatívák keresése' if hu else 'Find generic alternatives'}</td></tr>
+    <tr><td>biomed_drug_info</td><td>{'Indikációk, visszavonás (Open Targets)' if hu else 'Indications, withdrawals (Open Targets)'}</td></tr>
+    <tr><td>biomed_drug_adverse_events</td><td>{'Mellékhatás-statisztikák (FDA)' if hu else 'Adverse event statistics (FDA FAERS)'}</td></tr>
+    <tr><td colspan="2" class="cat">{'🇭🇺 Magyar adatbázis' if hu else '🇭🇺 Hungarian database'}</td></tr>
+    <tr><td>biomed_ogyei_search</td><td>{'OGYÉI gyógyszeradatbázis keresés' if hu else 'OGYÉI drug registry search (Hungary)'}</td></tr>
+    <tr><td>biomed_ogyei_details</td><td>{'OGYÉI részletes adatlap' if hu else 'OGYÉI detailed drug page'}</td></tr>
+    <tr><td colspan="2" class="cat">{'🧬 Fehérje & struktúra' if hu else '🧬 Protein & structure'}</td></tr>
+    <tr><td>biomed_protein_info</td><td>{'Fehérje keresés, funkció (UniProt)' if hu else 'Protein search, function (UniProt)'}</td></tr>
+    <tr><td>biomed_protein_structure</td><td>{'AlphaFold 3D struktúra' if hu else 'AlphaFold 3D structure'}</td></tr>
+    <tr><td colspan="2" class="cat">{'📚 Irodalom & betegség' if hu else '📚 Literature & disease'}</td></tr>
+    <tr><td>biomed_search_literature</td><td>{'30M+ tudományos cikk (Europe PMC)' if hu else '30M+ scientific papers (Europe PMC)'}</td></tr>
+    <tr><td>biomed_disease_info</td><td>{'Betegség-célpont asszociációk' if hu else 'Disease-target associations'}</td></tr>
+  </table>
+</div>
+
+<footer>
+  {'⚕️ Ez az eszköz kizárólag tájékoztató célú. Nem minősül orvosi tanácsadásnak. Az adatok nyilvánosan elérhető tudományos adatbázisokból származnak.' if hu else '⚕️ This tool is for informational purposes only. It does not constitute medical advice. Data comes from publicly available scientific databases.'}<br>
+  BioMedMCP — 2026
+</footer>
+</div>
+<script>
+const MCP_URL = window.location.origin + '/mcp';
+document.querySelectorAll('.card code').forEach(el => {{ el.textContent = el.textContent.replace(/MCP_URL/g, MCP_URL); }});
+function copyConfig(id, btn) {{
+  navigator.clipboard.writeText(document.getElementById(id).textContent).then(() => {{
+    btn.textContent = '{'Másolva!' if hu else 'Copied!'}'; btn.classList.add('copied');
+    setTimeout(() => {{ btn.textContent = btn.dataset.orig || '{'Másolás' if hu else 'Copy'}'; btn.classList.remove('copied'); }}, 2000);
+  }}); btn.dataset.orig = btn.dataset.orig || btn.textContent;
+}}
+</script>
+</body>
+</html>"""
+
+
+@mcp.custom_route("/", methods=["GET"])
+async def landing_page(request):
+    # Language detection: query param > Accept-Language header
+    lang_param = request.query_params.get("lang", "")
+    if lang_param in ("hu", "en"):
+        lang = lang_param
+    else:
+        accept = request.headers.get("accept-language", "")
+        lang = "hu" if "hu" in accept.lower() else "en"
+    return HTMLResponse(_build_landing(lang))
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# Entry point
+# ═══════════════════════════════════════════════════════════════════════════════
+
+if __name__ == "__main__":
+    mcp.run(transport="streamable-http")

@@ -1,0 +1,148 @@
+# BioMedMCP — Data-Backed Diagnostic Support in Your AI Chatbot
+
+> Your chatbot is guessing without data. BioMedMCP equips it with 7 medical databases — diagnostic support, symptom lookup, drug info, scientific literature, one click setup.
+
+**⚕️ Informational tool. Supports medical consultation, does not replace it.**
+
+## The Problem
+
+When health questions arise, we turn to AI chatbots. But chatbots alone — without data — are just guessing. BioMedMCP equips Claude or ChatGPT with 7 biomedical databases and the latest research: your chatbot can now provide data-backed diagnostic leads, match symptoms against real clinical evidence, rule out unlikely conditions, and help you walk into your appointment prepared with the right questions.
+
+## Data Sources
+
+| Source | What it provides |
+|--------|-----------------|
+| **ChEMBL** (EMBL-EBI) | Drugs, compounds, mechanisms, targets |
+| **Europe PMC** (EMBL-EBI) | 30M+ scientific papers (PubMed, PMC, preprints) |
+| **UniProt** (EMBL-EBI) | Protein info, functions, disease associations |
+| **AlphaFold DB** (DeepMind) | 241M predicted protein structures |
+| **Open Targets** (EMBL-EBI/Sanger) | Disease-target associations, drug evidence |
+| **OpenFDA** (US FDA) | Adverse event reports (FAERS) |
+| **OGYÉI** (Hungary) | Hungarian drug registry |
+
+## Tools (11)
+
+### Drugs
+- `biomed_search_drug` — Drug/compound search (ChEMBL)
+- `biomed_drug_mechanisms` — Mechanism of action details
+- `biomed_find_alternatives` — Find generic alternatives (same target)
+- `biomed_drug_info` — Indications, withdrawals (Open Targets)
+- `biomed_drug_adverse_events` — Adverse event statistics (FDA FAERS)
+
+### Hungarian database
+- `biomed_ogyei_search` — OGYÉI drug registry search
+- `biomed_ogyei_details` — OGYÉI detailed drug page
+
+### Protein & structure
+- `biomed_protein_info` — Protein search, function (UniProt)
+- `biomed_protein_structure` — AlphaFold 3D structure + confidence
+
+### Literature & disease
+- `biomed_search_literature` — 30M+ scientific papers (Europe PMC)
+- `biomed_disease_info` — Disease-target associations (Open Targets)
+
+## Quick Start
+
+### Connect to Claude (web/mobile)
+Settings → Integrations → Add MCP → paste your server URL `/mcp`
+
+### Connect to ChatGPT
+Settings → More tools → Add MCP → paste your server URL `/mcp`
+
+### Connect to Claude Desktop
+```json
+{
+  "mcpServers": {
+    "biomed": {
+      "command": "npx",
+      "args": ["-y", "mcp-remote", "https://YOUR-URL/mcp"]
+    }
+  }
+}
+```
+
+### Run locally
+```bash
+pip install -r requirements.txt
+python server.py
+# → http://localhost:8001/mcp
+```
+
+## Example Usage
+
+**"My doctor prescribed omeprazole. What is it? Are there alternatives?"**
+1. `biomed_search_drug` → compound info from ChEMBL
+2. `biomed_drug_mechanisms` → proton pump inhibitor mechanism
+3. `biomed_find_alternatives` → same-target generics
+4. `biomed_drug_adverse_events` → side effect profile
+
+**"I have these symptoms — what could it be?"**
+1. `biomed_disease_info` → disease-target associations, evidence types
+2. `biomed_search_literature` → latest clinical research
+3. `biomed_drug_info` → approved treatments
+
+## Disclaimer
+
+This tool is for informational purposes only. It does not constitute medical advice, diagnosis, or treatment recommendation. Data comes from publicly available scientific databases. Always consult a qualified healthcare professional.
+
+---
+
+# BioMedMCP — Adatokon alapuló diagnózis-segítő a chatbotodban
+
+> A chatbotod adatok nélkül találgat. A BioMedMCP 7 orvosi adatbázissal ruházza fel — diagnózis-segítő, tünetkereső, gyógyszertájékoztató, tudományos irodalom, egy kattintással.
+
+**⚕️ Tájékoztató jellegű eszköz. Az orvosi konzultációt segíti, nem helyettesíti.**
+
+## A probléma
+
+Ha egészségügyi kérdésünk van, egyre gyakrabban fordulunk chatbotokhoz. De a chatbot önmagában — adatok nélkül — találgat. A BioMedMCP 7 orvosi adatbázissal és a legfrissebb kutatásokkal ruházza fel a Claude-ot vagy ChatGPT-t: a chatbot így már képes adatokon alapuló diagnózis-kezdeményt adni, a tüneteket valódi klinikai evidenciával összevetni, kizárni a valószínűtlen eseteket, és segíteni Önt felkészülten, a helyes kérdésekkel menni orvoshoz.
+
+## Adatforrások
+
+| Forrás | Mit ad? |
+|--------|---------|
+| **ChEMBL** (EMBL-EBI) | Gyógyszerek, hatóanyagok, mechanizmusok, célpontok |
+| **Europe PMC** (EMBL-EBI) | 30M+ tudományos cikk (PubMed, PMC, preprintek) |
+| **UniProt** (EMBL-EBI) | Fehérje információk, funkciók, betegség-asszociációk |
+| **AlphaFold DB** (DeepMind) | 241M prediktált fehérjeszerkezet |
+| **Open Targets** (EMBL-EBI/Sanger) | Betegség-célpont asszociációk, gyógyszer evidencia |
+| **OpenFDA** (US FDA) | Mellékhatás-jelentések (FAERS) |
+| **OGYÉI** (Magyarország) | Magyar gyógyszeradatbázis |
+
+## Eszközök (11)
+
+### Gyógyszerek
+- `biomed_search_drug` — Gyógyszer/hatóanyag keresés (ChEMBL)
+- `biomed_drug_mechanisms` — Hatásmechanizmus részletek
+- `biomed_find_alternatives` — Generikus alternatívák keresése
+- `biomed_drug_info` — Indikációk, visszavonás (Open Targets)
+- `biomed_drug_adverse_events` — Mellékhatás-statisztikák (FDA FAERS)
+
+### Magyar adatbázis
+- `biomed_ogyei_search` — OGYÉI gyógyszeradatbázis keresés
+- `biomed_ogyei_details` — OGYÉI részletes adatlap
+
+### Fehérje & struktúra
+- `biomed_protein_info` — Fehérje keresés, funkció (UniProt)
+- `biomed_protein_structure` — AlphaFold 3D struktúra
+
+### Irodalom & betegség
+- `biomed_search_literature` — 30M+ tudományos cikk (Europe PMC)
+- `biomed_disease_info` — Betegség-célpont asszociációk
+
+## Használati példák
+
+**"Anyának felírták az omeprazole-t. Mi ez? Van alternatíva?"**
+1. `biomed_search_drug` → hatóanyag info
+2. `biomed_drug_mechanisms` → protonpumpa-gátló mechanizmus
+3. `biomed_find_alternatives` → azonos célpontú generikusok
+4. `biomed_drug_adverse_events` → mellékhatás-profil
+
+**"Ezek a tüneteim vannak — mi lehet ez?"**
+1. `biomed_disease_info` → betegség-célpont asszociációk
+2. `biomed_search_literature` → legfrissebb klinikai kutatások
+3. `biomed_drug_info` → engedélyezett kezelések
+
+## Jogi nyilatkozat
+
+Ez az eszköz kizárólag tájékoztató célú. Nem minősül orvosi tanácsadásnak, diagnózisnak vagy kezelési javaslatnak. Az adatok nyilvánosan elérhető tudományos adatbázisokból származnak. Mindig konzultáljon képzett egészségügyi szakemberrel.
