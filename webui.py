@@ -220,6 +220,18 @@ def bekot(mcp, ns: dict) -> None:
             return JSONResponse({"hiba": "Váratlan hiba történt az eszközben."}, status_code=500)
         return JSONResponse({"eszkoz": nev, "markdown": str(szoveg), "ms": int((time.monotonic() - t0) * 1000)})
 
+    @mcp.custom_route("/health", methods=["GET"])
+    async def health(request: Request):
+        """A Railway és a Docker healthcheckje: él a folyamat, és be vannak töltve az eszközök (hálózat nélkül)."""
+        return JSONResponse({"ok": True, "eszkozok": len(tar)})
+
+    @mcp.custom_route("/experimentaldiagnost", methods=["GET"])
+    async def kiserleti_diagnoszta(request: Request):
+        """A diagnoszta terve és kattintható prototípusa (kísérleti; a Kommandant és Zoli megbeszéléséhez)."""
+        return HTMLResponse((STATIC / "experimentaldiagnost.html").read_text(encoding="utf-8"),
+                            headers={"X-Robots-Tag": "noindex"})
+
     @mcp.custom_route("/robots.txt", methods=["GET"])
     async def robots(request: Request):
-        return Response("User-agent: *\nAllow: /\nDisallow: /api/\n", media_type="text/plain")
+        return Response("User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /experimentaldiagnost\n",
+                        media_type="text/plain")

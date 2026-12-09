@@ -1,23 +1,15 @@
 """A böngészős felület (webui.py): oldal, megosztási kép, eszközlista, eszközhívás — hálózat nélkül."""
 import pytest
-from starlette.testclient import TestClient
 
 import server
 import webui
 
 
-@pytest.fixture(scope="module")
-def _app_kliens():
-    # a FastMCP munkamenet-kezelője példányonként egyszer indítható: modulonként egy kliens
-    with TestClient(server.mcp.streamable_http_app(), base_url="https://biomed.example") as c:
-        yield c
-
-
 @pytest.fixture
-def kliens(_app_kliens):
+def kliens(app_kliens):
     webui._IP_NAPLO.clear()
     webui._OSSZES.clear()
-    return _app_kliens
+    return app_kliens
 
 
 def test_app_oldal_magyarul_kitoltve(kliens):
