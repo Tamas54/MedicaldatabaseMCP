@@ -2120,12 +2120,8 @@ async def landing_page(request):
     else:
         accept = request.headers.get("accept-language", "")
         lang = "hu" if "hu" in accept.lower() else "en"
-    html = _build_landing(lang)
-    # megosztási kép, favicon és a böngészős felület gombja (webui.py)
-    html = html.replace('<meta property="og:type" content="website">',
-                        '<meta property="og:type" content="website">\n' + webui.og_meta(request, lang), 1)
-    html = html.replace('<div class="badges">', webui.probald_gomb(lang) + '\n  <div class="badges">', 1)
-    return HTMLResponse(html)
+    # megosztási kép, favicon, a jelvénysor a közös adatbázislistából és a böngészős felület gombja (webui.py)
+    return HTMLResponse(webui.kezdolap(_build_landing(lang), request, lang))
 
 
 # ═══════════════════════════════════════════════════════════════════════════════

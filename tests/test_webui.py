@@ -86,3 +86,18 @@ def test_argumentumok_tipusa():
     args, hiba = webui.argumentumok(server.biomed_search_literature,
                                     {"query": "x", "limit": "3", "only_open_access": "igen"})
     assert hiba is None and args == {"query": "x", "limit": 3, "only_open_access": True}
+
+
+def test_ip_az_utolso_xff_elem(kliens, monkeypatch):
+    # a kliens által hamisított első elem nem kerüli meg a keretet (Zoli, #25)
+    monkeypatch.setattr(webui, "PERCENKENT_IP", 2)
+    k = {"eszkoz": "biomed_ema_medicines", "args": {"query": "a"}}
+    kodok = [kliens.post("/api/eszkoz", json=k, headers={"x-forwarded-for": f"10.0.0.{i}, 203.0.113.7"}).status_code
+             for i in range(3)]
+    assert kodok == [200, 200, 429]
+
+
+def test_kezdolap_jelvenyei_a_kozos_listabol(kliens):
+    r = kliens.get("/?lang=en")
+    for nev in webui.ADATBAZISOK:
+        assert f"<span>{nev}</span>" in r.text
