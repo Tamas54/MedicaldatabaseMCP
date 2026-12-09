@@ -1,12 +1,12 @@
 # BioMedMCP — Data-Backed Diagnostic Support and Doctor-Visit Preparation in Your AI Chatbot
 
-> Your chatbot is guessing without data. BioMedMCP equips it with 15 medical databases — diagnostic support, preparation for your doctor visit, symptom lookup, clinical trials, drug info, scientific literature, one click setup.
+> Your chatbot is guessing without data. BioMedMCP equips it with 16 medical databases — diagnostic support, preparation for your doctor visit, symptom lookup, clinical trials, drug info, scientific literature, one click setup.
 
 **⚕️ Informational tool. Supports medical consultation, does not replace it.**
 
 ## The Problem
 
-When health questions arise, we turn to AI chatbots. But chatbots alone — without data — are just guessing. BioMedMCP equips Claude or ChatGPT with 15 biomedical databases and the latest research: your chatbot can now provide data-backed diagnostic leads, match symptoms against real clinical evidence, rule out unlikely conditions, and help you walk into your appointment prepared with the right questions.
+When health questions arise, we turn to AI chatbots. But chatbots alone — without data — are just guessing. BioMedMCP equips Claude or ChatGPT with 16 biomedical databases and the latest research: your chatbot can now provide data-backed diagnostic leads, match symptoms against real clinical evidence, rule out unlikely conditions, and help you walk into your appointment prepared with the right questions.
 
 ## Data Sources
 
@@ -25,10 +25,11 @@ When health questions arise, we turn to AI chatbots. But chatbots alone — with
 | **OGYÉI** (Hungary) | Hungarian drug registry |
 | **HPO** (Monarch Initiative / JAX) | Symptom → disease annotations (mainly rare diseases) |
 | **PubChem** (US NIH/NLM) | Chemical data, GHS hazard classification |
+| **ClinPGx / PharmGKB** (CC BY-SA 4.0) | Pharmacogenetic guidelines and label annotations |
 | **Orphanet / Orphadata** (INSERM, CC BY 4.0) | Rare diseases: definition, inheritance, prevalence, symptoms |
 | **ClinVar** (NCBI) | Clinical significance of genetic variants |
 
-## Tools (21)
+## Tools (22)
 ### Drugs
 - `biomed_search_drug` — Drug/compound search (ChEMBL)
 - `biomed_drug_mechanisms` — Mechanism of action details
@@ -38,6 +39,7 @@ When health questions arise, we turn to AI chatbots. But chatbots alone — with
 - `biomed_drug_adverse_events` — Adverse event statistics (FDA FAERS)
 - `biomed_drug_label` — Indications, contraindications, drug interactions (FDA label)
 - `biomed_drug_recalls` — Drug recalls by name, with affected lots (FDA, US market)
+- `biomed_pharmacogenetics` — Which genes affect a drug: CPIC/DPWG guidelines (ClinPGx)
 - `biomed_pubchem` — Chemical data, synonyms/brand names, GHS hazard classification (PubChem)
 
 ### Hungarian database
@@ -114,13 +116,13 @@ This tool is for informational purposes only. It does not constitute medical adv
 
 # BioMedMCP — Adatokon alapuló diagnózis-segítő és felkészítés az orvosi beszélgetésre, a chatbotodban
 
-> A chatbotod adatok nélkül találgat. A BioMedMCP 15 orvosi adatbázissal ruházza fel — diagnózis-segítő, felkészítés az orvosi beszélgetésre, tünetkereső, klinikai vizsgálatok, gyógyszertájékoztató, tudományos irodalom, egy kattintással.
+> A chatbotod adatok nélkül találgat. A BioMedMCP 16 orvosi adatbázissal ruházza fel — diagnózis-segítő, felkészítés az orvosi beszélgetésre, tünetkereső, klinikai vizsgálatok, gyógyszertájékoztató, tudományos irodalom, egy kattintással.
 
 **⚕️ Tájékoztató jellegű eszköz. Az orvosi konzultációt segíti, nem helyettesíti.**
 
 ## A probléma
 
-Ha egészségügyi kérdésünk van, egyre gyakrabban fordulunk chatbotokhoz. De a chatbot önmagában — adatok nélkül — találgat. A BioMedMCP 15 orvosi adatbázissal és a legfrissebb kutatásokkal ruházza fel a Claude-ot vagy ChatGPT-t: a chatbot így már képes adatokon alapuló diagnózis-kezdeményt adni, a tüneteket valódi klinikai evidenciával összevetni, kizárni a valószínűtlen eseteket, és segíteni Önt felkészülten, a helyes kérdésekkel menni orvoshoz.
+Ha egészségügyi kérdésünk van, egyre gyakrabban fordulunk chatbotokhoz. De a chatbot önmagában — adatok nélkül — találgat. A BioMedMCP 16 orvosi adatbázissal és a legfrissebb kutatásokkal ruházza fel a Claude-ot vagy ChatGPT-t: a chatbot így már képes adatokon alapuló diagnózis-kezdeményt adni, a tüneteket valódi klinikai evidenciával összevetni, kizárni a valószínűtlen eseteket, és segíteni Önt felkészülten, a helyes kérdésekkel menni orvoshoz.
 
 ## Adatforrások
 
@@ -139,10 +141,11 @@ Ha egészségügyi kérdésünk van, egyre gyakrabban fordulunk chatbotokhoz. De
 | **OGYÉI** (Magyarország) | Magyar gyógyszeradatbázis |
 | **HPO** (Monarch Initiative / JAX) | Tünet → betegség annotációk (főként ritka betegségek) |
 | **PubChem** (US NIH/NLM) | Kémiai adatok, GHS veszélyességi besorolás |
+| **ClinPGx / PharmGKB** (CC BY-SA 4.0) | Gyógyszergenetikai irányelvek és címke-megjegyzések |
 | **Orphanet / Orphadata** (INSERM, CC BY 4.0) | Ritka betegségek: leírás, öröklődés, előfordulás, tünetek |
 | **ClinVar** (NCBI) | Genetikai variánsok klinikai besorolása |
 
-## Eszközök (21)
+## Eszközök (22)
 ### Gyógyszerek
 - `biomed_search_drug` — Gyógyszer/hatóanyag keresés (ChEMBL)
 - `biomed_drug_mechanisms` — Hatásmechanizmus részletek
@@ -152,6 +155,7 @@ Ha egészségügyi kérdésünk van, egyre gyakrabban fordulunk chatbotokhoz. De
 - `biomed_drug_adverse_events` — Mellékhatás-statisztikák (FDA FAERS)
 - `biomed_drug_label` — Javallat, ellenjavallat, gyógyszer-kölcsönhatások (FDA-címke)
 - `biomed_drug_recalls` — Gyógyszer-visszahívások név szerint, érintett tételekkel (FDA, amerikai piac)
+- `biomed_pharmacogenetics` — Mely gének befolyásolják a gyógyszert: CPIC/DPWG ajánlások (ClinPGx)
 - `biomed_pubchem` — Kémiai adatok, szinonimák és márkanevek, GHS veszélyességi besorolás (PubChem)
 
 ### Magyar adatbázis

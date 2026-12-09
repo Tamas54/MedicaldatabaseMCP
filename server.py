@@ -41,6 +41,7 @@ OPENFDA_BASE = "https://api.fda.gov"
 OGYEI_BASE = "https://ogyei.gov.hu"
 HPO_BASE = "https://ontology.jax.org/api"
 PUBCHEM_BASE = "https://pubchem.ncbi.nlm.nih.gov/rest"
+CLINPGX_BASE = "https://api.clinpgx.org/v1/data"
 ORPHADATA_BASE = "https://api.orphadata.com"
 CLINVAR_BASE = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
 
@@ -91,7 +92,7 @@ CACHE_MAX = 256                          # bejegyzések száma (LRU)
 # nincs benne: ott a CSRF-token és a munkamenet-süti miatt a válasz állapotfüggő.
 _CACHEABLE_PREFIXES = (
     CHEMBL_BASE, EPMC_BASE, UNIPROT_BASE, ALPHAFOLD_BASE, OPENTARGETS_GQL, OPENFDA_BASE,
-    PUBCHEM_BASE, ORPHADATA_BASE, CLINVAR_BASE,
+    PUBCHEM_BASE, CLINPGX_BASE, ORPHADATA_BASE, CLINVAR_BASE,
 )
 
 
@@ -1882,10 +1883,10 @@ def _build_landing(lang: str) -> str:
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{'BioMedMCP — Adatokon alapuló diagnózis-segítő és felkészítés az orvosi beszélgetésre' if hu else 'BioMedMCP — Data-Backed Diagnostic Support and Doctor-Visit Preparation'}</title>
-<meta name="description" content="{'A chatbotod adatok nélkül találgat. A BioMedMCP 15 orvosi adatbázissal ruházza fel — diagnózis-segítő, felkészítés az orvosi beszélgetésre, tünetkereső, klinikai vizsgálatok, gyógyszertájékoztató, tudományos irodalom, egy kattintással.' if hu else 'Your chatbot is guessing without data. BioMedMCP equips it with 15 medical databases — diagnostic support, preparation for your doctor visit, symptom lookup, clinical trials, drug info, scientific literature, one click setup.'}">
+<meta name="description" content="{'A chatbotod adatok nélkül találgat. A BioMedMCP 16 orvosi adatbázissal ruházza fel — diagnózis-segítő, felkészítés az orvosi beszélgetésre, tünetkereső, klinikai vizsgálatok, gyógyszertájékoztató, tudományos irodalom, egy kattintással.' if hu else 'Your chatbot is guessing without data. BioMedMCP equips it with 16 medical databases — diagnostic support, preparation for your doctor visit, symptom lookup, clinical trials, drug info, scientific literature, one click setup.'}">
 <meta name="keywords" content="{'gyógyszer kereső, mellékhatások, hatóanyag, orvosi adatbázis, MCP szerver, ChatGPT orvosi, Claude orvosi, informált beteg, OGYÉI, ChEMBL, PubMed' if hu else 'drug search, side effects, active ingredients, medical database, MCP server, ChatGPT medical, Claude medical, informed patient, ChEMBL, PubMed, OpenFDA'}">
 <meta property="og:title" content="BioMedMCP — {'Felkészült páciens asszisztens' if hu else 'Informed Patient Assistant'}">
-<meta property="og:description" content="{'15 orvosi adatbázis a chatbotodban. Diagnózis-segítő és felkészítés az orvosi beszélgetésre, nem találgatás.' if hu else '15 medical databases in your chatbot. Diagnostic support and doctor-visit preparation, not guesswork.'}">
+<meta property="og:description" content="{'16 orvosi adatbázis a chatbotodban. Diagnózis-segítő és felkészítés az orvosi beszélgetésre, nem találgatás.' if hu else '16 medical databases in your chatbot. Diagnostic support and doctor-visit preparation, not guesswork.'}">
 <meta property="og:type" content="website">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1960,7 +1961,7 @@ def _build_landing(lang: str) -> str:
 <div class="hero">
   <h1>BioMedMCP</h1>
   <p class="tagline">{'Adatokon alapuló válaszok a tüneteire. Segít megérteni, mi történhet — kizárni, ami valószínűtlen — és felkészülten menni orvoshoz.' if hu else 'Data-driven answers to your symptoms. Understand what may be happening — rule out what is unlikely — and see your doctor prepared.'}</p>
-  <p class="sub">{'Ha egészségügyi kérdésünk van, egyre gyakrabban fordulunk chatbotokhoz. De a chatbot önmagában — adatok nélkül — találgat. A BioMedMCP 15 orvosi adatbázissal és a legfrissebb kutatásokkal ruházza fel a Claude-ot vagy ChatGPT-t: a chatbot így már képes adatokon alapuló diagnózis-kezdeményt adni, a tüneteket valódi klinikai evidenciával összevetni, kizárni a valószínűtlen eseteket, és segíteni Önt felkészülten, a helyes kérdésekkel menni orvoshoz.' if hu else 'When health questions arise, we increasingly turn to AI chatbots. But chatbots alone — without data — are just guessing. BioMedMCP equips Claude or ChatGPT with 15 biomedical databases and the latest research: your chatbot can now provide data-backed diagnostic leads, match symptoms against real clinical evidence, rule out unlikely conditions, and help you walk into your appointment prepared with the right questions.'}</p>
+  <p class="sub">{'Ha egészségügyi kérdésünk van, egyre gyakrabban fordulunk chatbotokhoz. De a chatbot önmagában — adatok nélkül — találgat. A BioMedMCP 16 orvosi adatbázissal és a legfrissebb kutatásokkal ruházza fel a Claude-ot vagy ChatGPT-t: a chatbot így már képes adatokon alapuló diagnózis-kezdeményt adni, a tüneteket valódi klinikai evidenciával összevetni, kizárni a valószínűtlen eseteket, és segíteni Önt felkészülten, a helyes kérdésekkel menni orvoshoz.' if hu else 'When health questions arise, we increasingly turn to AI chatbots. But chatbots alone — without data — are just guessing. BioMedMCP equips Claude or ChatGPT with 16 biomedical databases and the latest research: your chatbot can now provide data-backed diagnostic leads, match symptoms against real clinical evidence, rule out unlikely conditions, and help you walk into your appointment prepared with the right questions.'}</p>
   <div class="badges">
     <span>ChEMBL</span>
     <span>Europe PMC</span>
@@ -2023,7 +2024,7 @@ def _build_landing(lang: str) -> str:
 </div>
 
 <div class="tools">
-  <h2>{'Elérhető eszközök (21)' if hu else 'Available tools (21)'}</h2>
+  <h2>{'Elérhető eszközök (22)' if hu else 'Available tools (22)'}</h2>
   <p class="tools-intro">{'Gyógyszerek, hatóanyagok, mellékhatások, fehérjék, betegségek, tudományos cikkek — minden elérhető egyetlen AI-felületen.' if hu else 'Drugs, compounds, side effects, proteins, diseases, scientific papers — all accessible through a single AI interface.'}</p>
   <table>
     <tr><th>{'Eszköz' if hu else 'Tool'}</th><th>{'Leírás' if hu else 'Description'}</th></tr>
@@ -2036,6 +2037,7 @@ def _build_landing(lang: str) -> str:
     <tr><td>biomed_drug_adverse_events</td><td>{'Mellékhatás-statisztikák (FDA)' if hu else 'Adverse event statistics (FDA FAERS)'}</td></tr>
     <tr><td>biomed_drug_label</td><td>{'Javallat, ellenjavallat, kölcsönhatások (FDA-címke)' if hu else 'Indications, contraindications, interactions (FDA label)'}</td></tr>
     <tr><td>biomed_drug_recalls</td><td>{'Gyógyszer-visszahívások (FDA)' if hu else 'Drug recalls (FDA)'}</td></tr>
+    <tr><td>biomed_pharmacogenetics</td><td>{'Gyógyszergenetikai ajánlások (ClinPGx)' if hu else 'Pharmacogenetic guidelines (ClinPGx)'}</td></tr>
     <tr><td>biomed_pubchem</td><td>{'Kémiai adatok, GHS-besorolás (PubChem)' if hu else 'Chemical data, GHS classification (PubChem)'}</td></tr>
     <tr><td colspan="2" class="cat">{'🇭🇺 Magyar adatbázis' if hu else '🇭🇺 Hungarian database'}</td></tr>
     <tr><td>biomed_ogyei_search</td><td>{'OGYÉI gyógyszeradatbázis keresés' if hu else 'OGYÉI drug registry search (Hungary)'}</td></tr>
@@ -2615,6 +2617,106 @@ async def biomed_rare_disease(query: str) -> str:
     lines.append(f"*Forrás: Orphadata Science: Free access data from Orphanet. © INSERM 1999 (CC BY 4.0), "
                  f"adatverzió: {version or 'N/A'}. Az eszköz Orphanet-adatot használ; az MI-asszisztens "
                  "válasza ettől eltérhet.*")
+    lines.append(MEDICAL_DISCLAIMER)
+    return "\n".join(lines)
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# TOOL 22: biomed_pharmacogenetics — ClinPGx (gyógyszergenetikai ajánlások)
+# ═══════════════════════════════════════════════════════════════════════════════
+
+PGX_SOURCES = ("CPIC", "DPWG")            # ezek elöl; a többi forrás utánuk
+PGX_MAX_GUIDELINES = 6
+PGX_SUMMARY_CHARS = 600
+PGX_MAX_LABELS = 8
+
+
+def _pgx_text(markdown: dict | None) -> str:
+    raw = str((markdown or {}).get("html") or "")
+    return " ".join(html.unescape(re.sub(r"<[^>]+>", " ", raw)).split())
+
+
+@mcp.tool()
+async def biomed_pharmacogenetics(drug_name: str, gene: str = "") -> str:
+    """Gyógyszergenetikai ajánlások: mely gének befolyásolják egy gyógyszer hatását (ClinPGx).
+
+    A CPIC, a holland DPWG és más szakmai testületek irányelveinek összefoglalói, valamint a
+    gyógyszercímkék genetikai megjegyzései. Az ajánlások orvosoknak szólnak; a gyógyszert vagy az adagot
+    genetikai lelet alapján csak orvos módosíthatja.
+
+    Args:
+        drug_name: Hatóanyag angol neve (pl. 'clopidogrel', 'warfarin', 'codeine'); márkanév helyett
+                   a hatóanyag kell (biomed_rxnorm segít)
+        gene: Opcionális génszűrő (pl. 'CYP2D6')
+    """
+    drug = " ".join(str(drug_name or "").split()).lower()
+    gene = str(gene or "").strip().upper()
+    if not drug or len(drug) > 100:
+        return "❌ ClinPGx: Adjon meg egy hatóanyagnevet (pl. 'clopidogrel')."
+    if gene and not re.fullmatch(r"[A-Z0-9-]{2,15}", gene):
+        return "❌ ClinPGx: A gén jele betűkből és számokból áll (pl. 'CYP2C19')."
+
+    http = _http()
+
+    async def fetch(path: str) -> list:
+        r = await http.get(f"{CLINPGX_BASE}/{path}",
+                           params={"relatedChemicals.name": drug, "view": "max"})
+        if r.status_code == 404:          # a ClinPGx így jelzi a nulla találatot
+            return []
+        r.raise_for_status()
+        return r.json().get("data") or []
+
+    try:
+        guidelines = await fetch("guidelineAnnotation")
+    except Exception as e:
+        return _err(e, "ClinPGx")
+    try:                                   # egymás után: a ClinPGx másodpercenként 2 kérést enged
+        labels, labels_failed = await fetch("label"), False
+    except Exception as e:
+        logger.warning("ClinPGx címkék: %s", type(e).__name__)
+        labels, labels_failed = [], True
+
+    def genes(item: dict) -> list[str]:
+        return [g.get("symbol") for g in item.get("relatedGenes") or [] if g.get("symbol")]
+
+    if gene:
+        guidelines = [g for g in guidelines if gene in genes(g)]
+        labels = [x for x in labels if gene in genes(x)]
+    what = f"'{drug}'" + (f" és {gene}" if gene else "")
+    if not guidelines and not labels:
+        extra = " A címke-adatok most nem érhetők el." if labels_failed else ""
+        return (f"Nincs ClinPGx-ajánlás erre: {what}. Márkanév helyett a hatóanyag angol nevét adja meg "
+                f"(biomed_rxnorm). A találat hiánya nem jelenti, hogy a génjeinek nincs szerepe.{extra}")
+
+    order = {s: i for i, s in enumerate(PGX_SOURCES)}
+    guidelines.sort(key=lambda g: order.get(g.get("source"), len(order)))
+    lines = [f"## 🧬💊 Gyógyszergenetika: {what}"]
+    all_genes = list(dict.fromkeys(g for item in guidelines + labels for g in genes(item)))
+    if all_genes:
+        lines.append("**Érintett gének**: " + ", ".join(all_genes[:12]))
+    if guidelines:
+        lines.append(f"\n### Irányelvek ({len(guidelines)})\n")
+        for g in guidelines[:PGX_MAX_GUIDELINES]:
+            lines.append(f"**{g.get('source') or '?'}** — {', '.join(genes(g)) or 'gén nincs megadva'}")
+            summary = _pgx_text(g.get("summaryMarkdown"))
+            if summary:
+                lines.append(_shorten(summary, PGX_SUMMARY_CHARS))
+            if g.get("id"):
+                lines.append(f"🔗 https://www.clinpgx.org/guidelineAnnotation/{g['id']}\n")
+        if len(guidelines) > PGX_MAX_GUIDELINES:
+            lines.append(f"… és még {len(guidelines) - PGX_MAX_GUIDELINES} irányelv.")
+    if labels:
+        lines.append(f"\n### Genetikai megjegyzés a gyógyszercímkékben ({len(labels)})\n")
+        for x in labels[:PGX_MAX_LABELS]:
+            name = str(x.get("name") or "").replace("Annotation of ", "")
+            lines.append(f"- {name}" + (f" — https://www.clinpgx.org/labelAnnotation/{x['id']}" if x.get("id") else ""))
+    if labels_failed:
+        lines.append("\n⚠️ A gyógyszercímke-adatokat most nem sikerült lekérni.")
+
+    lines.append("\n*Az irányelvek szakembereknek szólnak. A gyógyszert vagy az adagot genetikai lelet alapján "
+                 "ne módosítsa magától; kérdezze orvosát vagy gyógyszerészét.*")
+    lines.append("*Forrás: ClinPGx / PharmGKB, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/); "
+                 "a szövegek rövidítve. Az adat kutatási célú, pontossága nem garantált.*")
     lines.append(MEDICAL_DISCLAIMER)
     return "\n".join(lines)
 
