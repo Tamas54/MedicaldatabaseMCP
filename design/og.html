@@ -8,11 +8,11 @@
   * { box-sizing: border-box; margin: 0; }
   html, body { width: 1200px; height: 630px; overflow: hidden; }
   body { background: #F3F6F5; color: #12283A; font-family: "Atkinson Hyperlegible Next", system-ui, sans-serif;
-         display: grid; grid-template-columns: 640px 1fr; gap: 56px; padding: 64px 72px; }
+         display: grid; grid-template-columns: 590px 1fr; gap: 48px; padding: 64px 68px; }
   .bal { display: flex; flex-direction: column; }
   .jel { display: flex; align-items: center; gap: 14px; font-weight: 800; font-size: 34px; letter-spacing: -0.01em; }
   .jel svg { width: 50px; height: 50px; }
-  h1 { font-weight: 800; font-size: 72px; line-height: 1.02; letter-spacing: -0.03em; margin-top: 46px; }
+  h1 { font-weight: 800; font-size: 70px; line-height: 1.02; letter-spacing: -0.03em; margin-top: 46px; }
   .al { font-weight: 500; font-size: 29px; line-height: 1.3; color: #34495A; margin-top: 24px; max-width: 560px; }
   .lab { margin-top: auto; font-weight: 700; font-size: 24px; color: #0B7A55; }
   .lap { align-self: center; background: #fff; border: 1px solid #D3DDDA; border-top: 6px solid #0B7A55; border-radius: 6px;
@@ -41,18 +41,18 @@
     <ol id="sorok"></ol>
   </div>
 <script>
-const hu = new URLSearchParams(location.search).get("lang") === "hu";
+const qs = new URLSearchParams(location.search), hu = qs.get("lang") === "hu", n = qs.get("n") || "13";
 const t = hu ? {
-  cim: "Egy kérdés, tizenhárom orvosi adatbázis.",
+  cim: `Egy kérdés, ${n} orvosi adatbázis.`,
   al: "Diagnózis-segítő és felkészítés az orvosi beszélgetésre.",
-  lab: "18 eszköz a chatbotodban és a böngészőben",
+  lab: "A chatbotodban és a böngészőben",
   lelet: "Lelet: ibuprofen",
-  sorok: [["Hatóanyag és gyógyszercsoport", "RxNorm"], ["Javallat, kölcsönhatás", "FDA-címke"], ["Jelentett mellékhatások", "OpenFDA"],
+  sorok: [["Hatóanyag, gyógyszercsoport", "RxNorm"], ["Javallat, kölcsönhatás", "FDA-címke"], ["Jelentett mellékhatások", "OpenFDA"],
           ["Magyar gyógyszeradatbázis", "OGYÉI"], ["Uniós engedélyek", "EMA"]],
 } : {
-  cim: "One question, thirteen medical databases.",
+  cim: `One question, ${n} medical databases.`,
   al: "Diagnostic support and preparation for your doctor's visit.",
-  lab: "18 tools in your chatbot and in the browser",
+  lab: "In your chatbot and in your browser",
   lelet: "Results: ibuprofen",
   sorok: [["Ingredient and drug class", "RxNorm"], ["Indications, interactions", "FDA label"], ["Reported side effects", "OpenFDA"],
           ["Hungarian drug registry", "OGYÉI"], ["EU authorisations", "EMA"]],

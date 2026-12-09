@@ -274,7 +274,7 @@ dialog::backdrop { background: rgba(18, 40, 58, 0.45); }
 const LANG = document.documentElement.lang === "hu" ? "hu" : "en";
 const T = {
   hu: {
-    cim: "Egy kérdés, tizenhárom orvosi adatbázis.",
+    cim: "Egy kérdés, __NDB__ orvosi adatbázis.",
     alcim: "Gyógyszer, tünet, betegség, klinikai vizsgálat: forrással és közérthetően, hogy felkészülten menj az orvosodhoz.",
     szandek_legend: "Mire keresel?", mezo_cimke: "Keresett kifejezés", keres: "Keresés", kereses_folyik: "Keresés…",
     tipp: "A legtöbb adatbázis angol neveket ismer: ibuprofen, headache, type 2 diabetes. A magyar gyógyszernevekhez az OGYÉI-t is megkérdezzük.",
@@ -292,11 +292,11 @@ const T = {
     chatgpt_lepes: "Beállítások → Alkalmazások és csatlakozók → Fejlesztői mód, majd új csatlakozó a fenti címmel.",
     mas_kliens: "Más kliens", mas_lepes: "Streamable HTTP-s MCP-szerverként add hozzá. Részletes leírás a <a href=\"/?lang=hu\">kezdőlapon</a>.",
     jogi: "Ez az eszköz kizárólag tájékoztató célú. Nem minősül orvosi tanácsadásnak, diagnózisnak vagy kezelési javaslatnak, és nem helyettesíti az orvosi véleményt.",
-    forrasok: "Források: ChEMBL, Europe PMC, UniProt, AlphaFold DB, Open Targets, OpenFDA, OGYÉI, ClinicalTrials.gov, HPO, EMA, MedlinePlus, RxNorm, PubChem.",
+    forrasok: "Források: __FORRASOK__.",
     hiba_keret: "Túl sok kérés egy perc alatt. Várj egy kicsit, és próbáld újra.",
   },
   en: {
-    cim: "One question, thirteen medical databases.",
+    cim: "One question, __NDB__ medical databases.",
     alcim: "Drugs, symptoms, conditions, clinical trials: sourced and in plain language, so you walk into your doctor's appointment prepared.",
     szandek_legend: "What are you looking for?", mezo_cimke: "Search term", keres: "Search", kereses_folyik: "Searching…",
     tipp: "Most databases expect English terms: ibuprofen, headache, type 2 diabetes. Hungarian drug names are also checked in OGYÉI.",
@@ -314,7 +314,7 @@ const T = {
     chatgpt_lepes: "Settings → Apps & Connectors → Developer mode, then create a connector with the address above.",
     mas_kliens: "Other clients", mas_lepes: "Add it as a Streamable HTTP MCP server. Full guide on the <a href=\"/?lang=en\">home page</a>.",
     jogi: "This tool is for information only. It is not medical advice, a diagnosis or a treatment recommendation, and it does not replace a doctor's judgement.",
-    forrasok: "Sources: ChEMBL, Europe PMC, UniProt, AlphaFold DB, Open Targets, OpenFDA, OGYÉI, ClinicalTrials.gov, HPO, EMA, MedlinePlus, RxNorm, PubChem.",
+    forrasok: "Sources: __FORRASOK__.",
     hiba_keret: "Too many requests in a minute. Wait a moment and try again.",
   },
 }[LANG];
@@ -368,6 +368,9 @@ const PELDA = {
   drug_name: "ibuprofen", query: "metformin", symptoms: "fever, joint pain, rash", condition: "type 2 diabetes",
   intervention: "metformin", country: "Hungary", compound: "caffeine", disease_name: "asthma", chembl_id: "CHEMBL521",
   uniprot_id: "P00520", item_id: "19165",
+  "biomed_health_topics.query": "migraine", "biomed_ogyei_search.query": "Algoflex",
+  "biomed_ema_medicines.query": "ustekinumab", "biomed_search_literature.query": "metformin longevity",
+  "biomed_search_drug.query": "ibuprofen", "biomed_protein_info.query": "insulin",
 };
 
 /* A gyors keresés szándékai: melyik eszközt milyen paraméterrel hívja. */
@@ -514,13 +517,16 @@ function urlap(nev) {
                  Object.assign(document.createElement("p"), { className: "forras", textContent: `${ESZKOZ_DB(nev)}, MCP: ${nev}` }));
   e.parameterek.forEach(p => {
     const l = document.createElement("label"), cim = PARAM[p.nev] ? PARAM[p.nev][LANG === "hu" ? 0 : 1] : p.nev;
-    l.append(cim); if (p.kotelezo) l.append(" ", Object.assign(document.createElement("small"), { textContent: `(${T.kotelezo})` }));
+    const sor = document.createElement("span"); sor.append(cim);
+    if (p.kotelezo) sor.append(" ", Object.assign(document.createElement("small"), { textContent: `(${T.kotelezo})` }));
+    l.append(sor);
     let inp; const op = OPCIOK[`${nev}.${p.nev}`];
     if (op) { inp = document.createElement("select"); op.forEach(o => inp.append(new Option(o, o, false, o === p.alap))); }
     else if (p.tipus === "bool") { inp = document.createElement("input"); inp.type = "checkbox"; inp.checked = !!p.alap; }
     else { inp = document.createElement("input"); inp.type = p.tipus === "int" ? "number" : "text";
       if (p.tipus === "int") { inp.min = 1; inp.max = 50; } inp.maxLength = 300;
-      if (p.alap !== null && p.alap !== "") inp.value = p.alap; else if (PELDA[p.nev]) inp.placeholder = PELDA[p.nev]; }
+      const pelda = PELDA[`${nev}.${p.nev}`] || PELDA[p.nev];
+      if (p.alap !== null && p.alap !== "") inp.value = p.alap; else if (pelda) inp.placeholder = pelda; }
     inp.name = p.nev; if (p.kotelezo) inp.required = true; l.append(inp); urlapEl.append(l);
   });
   const g = document.createElement("div"); g.className = "gombok";

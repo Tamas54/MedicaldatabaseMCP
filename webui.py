@@ -48,15 +48,20 @@ def _keret_rendben(ip: str, most: float | None = None) -> bool:
     return True
 
 
+#: A felület és a megosztási kép EGYETLEN adatbázis-listája (a cím száma és a lábléc ebből jön). Új adatbázisnál ide
+#: kell felvenni, és újra kell renderelni a megosztási képet (design/og_render.sh).
+ADATBAZISOK = ("ChEMBL", "Europe PMC", "UniProt", "AlphaFold DB", "Open Targets", "OpenFDA", "OGYÉI",
+               "ClinicalTrials.gov", "HPO", "EMA", "MedlinePlus", "RxNorm", "PubChem")
+
 SZOVEG = {
-    "hu": {"cim": "BioMedMCP — kérdezz, és 13 orvosi adatbázis válaszol",
+    "hu": {"cim": "BioMedMCP — kérdezz, és {n} orvosi adatbázis válaszol",
            "leiras": "Gyógyszer, tünet, betegség, klinikai vizsgálat: forrással és közérthetően, felkészülten az orvosi "
-                     "beszélgetésre. 18 eszköz, MCP-n és böngészőben.",
-           "og_alt": "BioMedMCP: egy kérdés, tizenhárom orvosi adatbázis"},
-    "en": {"cim": "BioMedMCP — ask once, 13 medical databases answer",
+                     "beszélgetésre. MCP-n és böngészőben.",
+           "og_alt": "BioMedMCP: egy kérdés, {n} orvosi adatbázis"},
+    "en": {"cim": "BioMedMCP — ask once, {n} medical databases answer",
            "leiras": "Drugs, symptoms, conditions, clinical trials: sourced and in plain language, ready for your "
-                     "doctor's visit. 18 tools, over MCP and in the browser.",
-           "og_alt": "BioMedMCP: one question, thirteen medical databases"},
+                     "doctor's visit. Over MCP and in the browser.",
+           "og_alt": "BioMedMCP: one question, {n} medical databases"},
 }
 
 
@@ -78,7 +83,7 @@ def origo(request: Request) -> str:
 def og_meta(request: Request, lang: str) -> str:
     """A megosztási kép metacímkéi a kezdőlapnak (a server.py a meglévő og:type sor után illeszti be)."""
     o = escape(origo(request), quote=True)
-    alt = escape(SZOVEG[lang]["og_alt"], quote=True)
+    alt = escape(SZOVEG[lang]["og_alt"].replace("{n}", str(len(ADATBAZISOK))), quote=True)
     return (f'<meta property="og:image" content="{o}/og-{lang}.png">\n'
             f'<meta property="og:image:width" content="1200">\n<meta property="og:image:height" content="630">\n'
             f'<meta property="og:image:alt" content="{alt}">\n<meta property="og:url" content="{o}/">\n'
@@ -146,10 +151,12 @@ def bekot(mcp, ns: dict) -> None:
     @mcp.custom_route("/app", methods=["GET"])
     async def app_oldal(request: Request):
         lang = nyelv(request)
-        sz = SZOVEG[lang]
+        n = str(len(ADATBAZISOK))
+        sz = {k: v.replace("{n}", n) for k, v in SZOVEG[lang].items()}
         html = (STATIC / "app.html").read_text(encoding="utf-8")
         for k, v in (("__LANG__", lang), ("__ORIGIN__", origo(request)), ("__TITLE__", sz["cim"]),
-                     ("__DESC__", sz["leiras"]), ("__OGALT__", sz["og_alt"])):
+                     ("__DESC__", sz["leiras"]), ("__OGALT__", sz["og_alt"]), ("__NDB__", n),
+                     ("__FORRASOK__", ", ".join(ADATBAZISOK))):
             html = html.replace(k, escape(v, quote=True))
         return HTMLResponse(html)
 
