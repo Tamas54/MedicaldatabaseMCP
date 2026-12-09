@@ -2078,7 +2078,12 @@ async def landing_page(request):
     else:
         accept = request.headers.get("accept-language", "")
         lang = "hu" if "hu" in accept.lower() else "en"
-    return HTMLResponse(_build_landing(lang))
+    html = _build_landing(lang)
+    # megosztási kép, favicon és a böngészős felület gombja (webui.py)
+    html = html.replace('<meta property="og:type" content="website">',
+                        '<meta property="og:type" content="website">\n' + webui.og_meta(request, lang), 1)
+    html = html.replace('<div class="badges">', webui.probald_gomb(lang) + '\n  <div class="badges">', 1)
+    return HTMLResponse(html)
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -2231,6 +2236,11 @@ async def biomed_pubchem(compound: str) -> str:
 # ═══════════════════════════════════════════════════════════════════════════════
 # Entry point
 # ═══════════════════════════════════════════════════════════════════════════════
+
+# ─── Böngészős felület: /app, /og-*.png, /api/eszkozok, /api/eszkoz (webui.py) ───
+import webui  # noqa: E402
+webui.bekot(mcp, globals())
+
 
 if __name__ == "__main__":
     mcp.run(transport="streamable-http")

@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<!-- A megosztási kép forrása (1200×630). Renderelés: design/og_render.sh → static/og-hu.png, static/og-en.png -->
+<html>
+<head>
+<meta charset="UTF-8">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@500;700;800&display=block" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 1200px; height: 630px; overflow: hidden; }
+  body { background: #F3F6F5; color: #12283A; font-family: "Atkinson Hyperlegible Next", system-ui, sans-serif;
+         display: grid; grid-template-columns: 640px 1fr; gap: 56px; padding: 64px 72px; }
+  .bal { display: flex; flex-direction: column; }
+  .jel { display: flex; align-items: center; gap: 14px; font-weight: 800; font-size: 34px; letter-spacing: -0.01em; }
+  .jel svg { width: 50px; height: 50px; }
+  h1 { font-weight: 800; font-size: 72px; line-height: 1.02; letter-spacing: -0.03em; margin-top: 46px; }
+  .al { font-weight: 500; font-size: 29px; line-height: 1.3; color: #34495A; margin-top: 24px; max-width: 560px; }
+  .lab { margin-top: auto; font-weight: 700; font-size: 24px; color: #0B7A55; }
+  .lap { align-self: center; background: #fff; border: 1px solid #D3DDDA; border-top: 6px solid #0B7A55; border-radius: 6px;
+         padding: 26px 30px 18px; }
+  .lap h2 { font-weight: 800; font-size: 26px; margin-bottom: 14px; }
+  .lap ol { list-style: none; padding: 0; border-left: 3px solid #D3DDDA; }
+  .lap li { display: grid; grid-template-columns: 30px 1fr; gap: 12px; align-items: center; padding: 9px 0 9px 16px; margin-left: -3px; }
+  .lap li b { display: block; font-weight: 700; font-size: 21px; line-height: 1.15; }
+  .lap li span.db { display: block; font-weight: 500; font-size: 16px; color: #5E6E76; }
+  .pipa { width: 28px; height: 28px; border-radius: 50%; background: #0B7A55; position: relative; }
+  .pipa::after { content: ""; position: absolute; left: 10px; top: 5px; width: 6px; height: 12px; border: solid #fff; border-width: 0 3px 3px 0; transform: rotate(45deg); }
+</style>
+</head>
+<body>
+  <div class="bal">
+    <div class="jel">
+      <svg viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#0B7A55"/><path d="M13 7h6v6h6v6h-6v6h-6v-6H7v-6h6z" fill="#F3F6F5"/><circle cx="16" cy="16" r="2.4" fill="#0B7A55"/></svg>
+      BioMedMCP
+    </div>
+    <h1 id="cim"></h1>
+    <p class="al" id="al"></p>
+    <p class="lab" id="lab"></p>
+  </div>
+  <div class="lap">
+    <h2 id="lelet"></h2>
+    <ol id="sorok"></ol>
+  </div>
+<script>
+const hu = new URLSearchParams(location.search).get("lang") === "hu";
+const t = hu ? {
+  cim: "Egy kérdés, tizenhárom orvosi adatbázis.",
+  al: "Diagnózis-segítő és felkészítés az orvosi beszélgetésre.",
+  lab: "18 eszköz a chatbotodban és a böngészőben",
+  lelet: "Lelet: ibuprofen",
+  sorok: [["Hatóanyag és gyógyszercsoport", "RxNorm"], ["Javallat, kölcsönhatás", "FDA-címke"], ["Jelentett mellékhatások", "OpenFDA"],
+          ["Magyar gyógyszeradatbázis", "OGYÉI"], ["Uniós engedélyek", "EMA"]],
+} : {
+  cim: "One question, thirteen medical databases.",
+  al: "Diagnostic support and preparation for your doctor's visit.",
+  lab: "18 tools in your chatbot and in the browser",
+  lelet: "Results: ibuprofen",
+  sorok: [["Ingredient and drug class", "RxNorm"], ["Indications, interactions", "FDA label"], ["Reported side effects", "OpenFDA"],
+          ["Hungarian drug registry", "OGYÉI"], ["EU authorisations", "EMA"]],
+};
+document.documentElement.lang = hu ? "hu" : "en";
+["cim", "al", "lab", "lelet"].forEach(k => (document.getElementById(k).textContent = t[k]));
+const ol = document.getElementById("sorok");
+t.sorok.forEach(([nev, db]) => {
+  const li = document.createElement("li");
+  li.innerHTML = '<span class="pipa"></span><span><b></b><span class="db"></span></span>';
+  li.querySelector("b").textContent = nev; li.querySelector(".db").textContent = db; ol.append(li);
+});
+</script>
+</body>
+</html>
