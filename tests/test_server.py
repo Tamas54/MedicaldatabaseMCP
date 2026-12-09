@@ -154,9 +154,9 @@ async def test_ujraprobalkozas_atmeneti_503_utan(nincs_varakozas):
 
 
 @respx.mock
-async def test_ujraprobalkozas_idotullepes_utan(nincs_varakozas):
+async def test_ujraprobalkozas_kapcsolati_hiba_utan(nincs_varakozas):
     route = respx.get(CHEMBL_URL).mock(side_effect=[
-        httpx.ReadTimeout("t"), httpx.ConnectError("c"), httpx.Response(200, json=JO)])
+        httpx.ConnectError("c"), httpx.RemoteProtocolError("p"), httpx.Response(200, json=JO)])
     assert "CHEMBL521" in await server.biomed_search_drug("ibuprofen")
     assert route.call_count == 3
 
@@ -170,11 +170,19 @@ async def test_ujraprobalkozas_korlatos(nincs_varakozas):
 
 
 @respx.mock
-async def test_tartos_idotullepes_vegul_hibauzenet(nincs_varakozas):
+async def test_idotullepes_nem_probalkozik_ujra(nincs_varakozas):
     route = respx.get(CHEMBL_URL).mock(side_effect=httpx.ReadTimeout("t"))
     out = await server.biomed_search_drug("ibuprofen")
-    assert route.call_count == server.RETRY_ATTEMPTS
+    assert route.call_count == 1 and not nincs_varakozas
     assert "Időtúllépés" in out
+
+
+@respx.mock
+async def test_tartos_kapcsolati_hiba_vegul_hibauzenet(nincs_varakozas):
+    route = respx.get(CHEMBL_URL).mock(side_effect=httpx.ConnectError("c"))
+    out = await server.biomed_search_drug("ibuprofen")
+    assert route.call_count == server.RETRY_ATTEMPTS
+    assert out.startswith("❌")
 
 
 @respx.mock

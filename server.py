@@ -153,7 +153,11 @@ class _ResilientClient(httpx.AsyncClient):
             last = attempt == RETRY_ATTEMPTS - 1
             try:
                 resp = await super().request(method, url, **kwargs)
-            except (httpx.TimeoutException, httpx.TransportError) as e:
+            except httpx.TimeoutException:
+                # Időtúllépést nem próbálunk újra: egy 30 s-os várakozás háromszorozása
+                # (kb. 90 s) sok MCP-kliens saját időkeretét meghaladná.
+                raise
+            except httpx.TransportError as e:
                 if last:
                     raise
                 logger.warning("%s: %s, újrapróbálás (%d)", url_str, type(e).__name__, attempt + 1)
