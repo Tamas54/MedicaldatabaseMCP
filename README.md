@@ -1,12 +1,12 @@
-# BioMedMCP — Data-Backed Diagnostic Support in Your AI Chatbot
+# BioMedMCP — Data-Backed Diagnostic Support and Doctor-Visit Preparation in Your AI Chatbot
 
-> Your chatbot is guessing without data. BioMedMCP equips it with 7 medical databases — diagnostic support, symptom lookup, drug info, scientific literature, one click setup.
+> Your chatbot is guessing without data. BioMedMCP equips it with 10 medical databases — diagnostic support, preparation for your doctor visit, symptom lookup, clinical trials, drug info, scientific literature, one click setup.
 
 **⚕️ Informational tool. Supports medical consultation, does not replace it.**
 
 ## The Problem
 
-When health questions arise, we turn to AI chatbots. But chatbots alone — without data — are just guessing. BioMedMCP equips Claude or ChatGPT with 7 biomedical databases and the latest research: your chatbot can now provide data-backed diagnostic leads, match symptoms against real clinical evidence, rule out unlikely conditions, and help you walk into your appointment prepared with the right questions.
+When health questions arise, we turn to AI chatbots. But chatbots alone — without data — are just guessing. BioMedMCP equips Claude or ChatGPT with 10 biomedical databases and the latest research: your chatbot can now provide data-backed diagnostic leads, match symptoms against real clinical evidence, rule out unlikely conditions, and help you walk into your appointment prepared with the right questions.
 
 ## Data Sources
 
@@ -18,17 +18,19 @@ When health questions arise, we turn to AI chatbots. But chatbots alone — with
 | **EMA** (European Medicines Agency) | Centrally authorised EU medicines |
 | **AlphaFold DB** (DeepMind) | 241M predicted protein structures |
 | **Open Targets** (EMBL-EBI/Sanger) | Disease-target associations, drug evidence |
-| **OpenFDA** (US FDA) | Adverse event reports (FAERS) |
+| **OpenFDA** (US FDA) | Adverse event reports (FAERS), drug labels |
+| **ClinicalTrials.gov** (US NIH/NLM) | Clinical trials worldwide |
 | **OGYÉI** (Hungary) | Hungarian drug registry |
+| **HPO** (Monarch Initiative / JAX) | Symptom → disease annotations (mainly rare diseases) |
 
-## Tools (12)
-
+## Tools (15)
 ### Drugs
 - `biomed_search_drug` — Drug/compound search (ChEMBL)
 - `biomed_drug_mechanisms` — Mechanism of action details
 - `biomed_find_alternatives` — Find generic alternatives (same target)
 - `biomed_drug_info` — Indications, withdrawals (Open Targets)
 - `biomed_drug_adverse_events` — Adverse event statistics (FDA FAERS)
+- `biomed_drug_label` — Indications, contraindications, drug interactions (FDA label)
 
 ### Hungarian database
 - `biomed_ogyei_search` — OGYÉI drug registry search
@@ -41,7 +43,9 @@ When health questions arise, we turn to AI chatbots. But chatbots alone — with
 
 ### Literature & disease
 - `biomed_search_literature` — 30M+ scientific papers (Europe PMC)
+- `biomed_clinical_trials` — Clinical trials by condition, drug and country (ClinicalTrials.gov)
 - `biomed_disease_info` — Disease-target associations (Open Targets)
+- `biomed_symptom_search` — Diseases by symptoms (Human Phenotype Ontology; mainly rare diseases)
 
 ## Quick Start
 
@@ -97,15 +101,15 @@ This tool is for informational purposes only. It does not constitute medical adv
 
 ---
 
-# BioMedMCP — Adatokon alapuló diagnózis-segítő a chatbotodban
+# BioMedMCP — Adatokon alapuló diagnózis-segítő és felkészítés az orvosi beszélgetésre, a chatbotodban
 
-> A chatbotod adatok nélkül találgat. A BioMedMCP 7 orvosi adatbázissal ruházza fel — diagnózis-segítő, tünetkereső, gyógyszertájékoztató, tudományos irodalom, egy kattintással.
+> A chatbotod adatok nélkül találgat. A BioMedMCP 10 orvosi adatbázissal ruházza fel — diagnózis-segítő, felkészítés az orvosi beszélgetésre, tünetkereső, klinikai vizsgálatok, gyógyszertájékoztató, tudományos irodalom, egy kattintással.
 
 **⚕️ Tájékoztató jellegű eszköz. Az orvosi konzultációt segíti, nem helyettesíti.**
 
 ## A probléma
 
-Ha egészségügyi kérdésünk van, egyre gyakrabban fordulunk chatbotokhoz. De a chatbot önmagában — adatok nélkül — találgat. A BioMedMCP 7 orvosi adatbázissal és a legfrissebb kutatásokkal ruházza fel a Claude-ot vagy ChatGPT-t: a chatbot így már képes adatokon alapuló diagnózis-kezdeményt adni, a tüneteket valódi klinikai evidenciával összevetni, kizárni a valószínűtlen eseteket, és segíteni Önt felkészülten, a helyes kérdésekkel menni orvoshoz.
+Ha egészségügyi kérdésünk van, egyre gyakrabban fordulunk chatbotokhoz. De a chatbot önmagában — adatok nélkül — találgat. A BioMedMCP 10 orvosi adatbázissal és a legfrissebb kutatásokkal ruházza fel a Claude-ot vagy ChatGPT-t: a chatbot így már képes adatokon alapuló diagnózis-kezdeményt adni, a tüneteket valódi klinikai evidenciával összevetni, kizárni a valószínűtlen eseteket, és segíteni Önt felkészülten, a helyes kérdésekkel menni orvoshoz.
 
 ## Adatforrások
 
@@ -117,17 +121,19 @@ Ha egészségügyi kérdésünk van, egyre gyakrabban fordulunk chatbotokhoz. De
 | **EMA** (Európai Gyógyszerügynökség) | Központilag engedélyezett EU-s gyógyszerek |
 | **AlphaFold DB** (DeepMind) | 241M prediktált fehérjeszerkezet |
 | **Open Targets** (EMBL-EBI/Sanger) | Betegség-célpont asszociációk, gyógyszer evidencia |
-| **OpenFDA** (US FDA) | Mellékhatás-jelentések (FAERS) |
+| **OpenFDA** (US FDA) | Mellékhatás-jelentések (FAERS), gyógyszer-címkék |
+| **ClinicalTrials.gov** (US NIH/NLM) | Klinikai vizsgálatok világszerte |
 | **OGYÉI** (Magyarország) | Magyar gyógyszeradatbázis |
+| **HPO** (Monarch Initiative / JAX) | Tünet → betegség annotációk (főként ritka betegségek) |
 
-## Eszközök (12)
-
+## Eszközök (15)
 ### Gyógyszerek
 - `biomed_search_drug` — Gyógyszer/hatóanyag keresés (ChEMBL)
 - `biomed_drug_mechanisms` — Hatásmechanizmus részletek
 - `biomed_find_alternatives` — Generikus alternatívák keresése
 - `biomed_drug_info` — Indikációk, visszavonás (Open Targets)
 - `biomed_drug_adverse_events` — Mellékhatás-statisztikák (FDA FAERS)
+- `biomed_drug_label` — Javallat, ellenjavallat, gyógyszer-kölcsönhatások (FDA-címke)
 
 ### Magyar adatbázis
 - `biomed_ogyei_search` — OGYÉI gyógyszeradatbázis keresés
@@ -140,7 +146,9 @@ Ha egészségügyi kérdésünk van, egyre gyakrabban fordulunk chatbotokhoz. De
 
 ### Irodalom & betegség
 - `biomed_search_literature` — 30M+ tudományos cikk (Europe PMC)
+- `biomed_clinical_trials` — Klinikai vizsgálatok betegség, gyógyszer és ország szerint (ClinicalTrials.gov)
 - `biomed_disease_info` — Betegség-célpont asszociációk
+- `biomed_symptom_search` — Betegségek tünetek alapján (Human Phenotype Ontology; főként ritka betegségek)
 
 ## Használati példák
 
