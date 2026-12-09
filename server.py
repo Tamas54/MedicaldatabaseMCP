@@ -20,7 +20,9 @@ import re
 import json
 import time
 import asyncio
+import html
 import logging
+import xml.etree.ElementTree as ET
 from collections import OrderedDict
 import httpx
 from bs4 import BeautifulSoup
@@ -425,6 +427,102 @@ async def biomed_disease_info(disease_name: str, limit: int = 10) -> str:
         lines.append(f"  `{bar}` {score:.3f} {ev}")
         lines.append("")
 
+    lines.append(MEDICAL_DISCLAIMER)
+    return "\n".join(lines)
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# TOOL 16: biomed_health_topics — MedlinePlus (NIH/NLM) közérthető betegtájékoztatás
+# ═══════════════════════════════════════════════════════════════════════════════
+
+MEDLINEPLUS_SEARCH = "https://wsearch.nlm.nih.gov/ws/query"
+MEDLINEPLUS_DBS = {"en": "healthTopics", "es": "healthTopicsSpanish"}
+MEDLINEPLUS_SUMMARY_CHARS = 600           # több találatnál
+MEDLINEPLUS_SUMMARY_CHARS_SINGLE = 2000   # ha egyetlen témát kértek
+
+
+def _mp_text(value) -> str:
+    """A MedlinePlus HTML-részletét sima szöveggé alakítja (listák felsorolásjellel, bekezdések sortöréssel)."""
+    text = html.unescape(str(value or ""))
+    text = re.sub(r"(?i)<(?:p|ul|ol|h\d)\b[^>]*>", "\n", text)  # a bekezdés előtti címsor külön sorba kerül
+    text = re.sub(r"(?i)<li[^>]*>", "\n- ", text)
+    text = re.sub(r"(?i)</(p|ul|ol|h\d)>|<br\s*/?>", "\n", text)
+    text = re.sub(r"<[^>]+>", "", text).replace("\xa0", " ")
+    lines = (re.sub(r"[ \t]+", " ", ln).strip() for ln in text.split("\n"))
+    return "\n".join(ln for ln in lines if ln)
+
+
+def _mp_shorten(text: str, limit: int) -> str:
+    if len(text) <= limit:
+        return text
+    return text[:limit].rsplit(" ", 1)[0].rstrip(".,;:- \n") + " …"
+
+
+def _mp_parse(xml_text: str) -> tuple:
+    """(találatok száma, [{title, url, alt, groups, summary}]) a wsearch XML-válaszból."""
+    if "<!DOCTYPE" in xml_text or "<!ENTITY" in xml_text:  # külső entitás/DTD nem kell, nem is engedjük
+        raise ValueError("váratlan XML-szerkezet")
+    root = ET.fromstring(xml_text)
+    try:
+        count = int(root.findtext("count") or 0)
+    except ValueError:
+        count = 0
+    topics = []
+    for doc in root.iter("document"):
+        def field(name):
+            return [_mp_text(c.text) for c in doc.findall("content") if c.get("name") == name and c.text]
+        title = (field("title") or [""])[0]
+        if not title:
+            continue
+        alt = list(dict.fromkeys(a for a in field("altTitle") if a and a.lower() != title.lower()))
+        topics.append({"title": title, "url": doc.get("url") or "", "alt": alt,
+                       "groups": field("groupName"), "summary": (field("FullSummary") or field("snippet") or [""])[0]})
+    return count, topics
+
+
+@mcp.tool()
+async def biomed_health_topics(query: str, language: str = "en", limit: int = 3) -> str:
+    """Közérthető, ellenőrzött betegtájékoztató szövegek a MedlinePlus-ból (NIH, Nemzeti Orvosi Könyvtár).
+
+    Betegségről, állapotról vagy tünetről ad közérthető összefoglalót (mi ez, okok, tünetek, kezelés).
+    Tájékoztató jellegű, általános ismeret; nem helyettesíti az orvosi tanácsot. Angol és spanyol nyelvű.
+
+    Args:
+        query: Betegség, állapot vagy tünet angolul (pl. 'type 2 diabetes', 'migraine'); spanyolul a 'es' nyelvvel
+        language: 'en' (default) vagy 'es'
+        limit: Max témák száma (1-5, default: 3); egyetlen témánál hosszabb összefoglaló jár
+    """
+    query = str(query or "").strip()[:200]
+    language = str(language).strip().lower()
+    if len(query) < 2:
+        return "❌ MedlinePlus: Adjon meg egy betegséget, állapotot vagy tünetet angolul (pl. 'migraine')."
+    if language not in MEDLINEPLUS_DBS:
+        return "❌ MedlinePlus: ismeretlen nyelv. Lehetséges értékek: " + ", ".join(MEDLINEPLUS_DBS) + "."
+
+    n = _clamp(limit, 1, 5)
+    http = _http()
+    try:
+        resp = await http.get(MEDLINEPLUS_SEARCH, params={"db": MEDLINEPLUS_DBS[language], "term": query, "retmax": n})
+        resp.raise_for_status()
+        total, topics = _mp_parse(resp.text)
+    except Exception as e:
+        return _err(e, "MedlinePlus")
+
+    if not topics:
+        return f"Nincs találat a(z) '{query}' keresésre a MedlinePlus-ban."
+
+    cap = MEDLINEPLUS_SUMMARY_CHARS_SINGLE if n == 1 else MEDLINEPLUS_SUMMARY_CHARS
+    lines = [f"## 📖 MedlinePlus: '{query}'", f"*{total} találat, {len(topics)} megjelenítve*\n"]
+    for t in topics[:n]:
+        lines.append(f"### [{t['title']}]({t['url']})" if t["url"] else f"### {t['title']}")
+        if t["alt"]:
+            lines.append(f"- **Más néven**: {', '.join(t['alt'][:4])}")
+        if t["groups"]:
+            lines.append(f"- **Kategória**: {', '.join(list(dict.fromkeys(t['groups']))[:4])}")
+        if t["summary"]:
+            lines.append("\n> " + _mp_shorten(t["summary"], cap).replace("\n", "\n> ") + "\n")
+    lines.append("*Általános, közérthető tájékoztatás a MedlinePlus-ból (NIH/NLM); az adatok közkincsek, a forrás: "
+                 "medlineplus.gov. Egyéni helyzetben az orvos véleménye az irányadó.*")
     lines.append(MEDICAL_DISCLAIMER)
     return "\n".join(lines)
 
@@ -1095,7 +1193,7 @@ def _build_landing(lang: str) -> str:
 </div>
 
 <div class="tools">
-  <h2>{'Elérhető eszközök (11)' if hu else 'Available tools (11)'}</h2>
+  <h2>{'Elérhető eszközök (12)' if hu else 'Available tools (12)'}</h2>
   <p class="tools-intro">{'Gyógyszerek, hatóanyagok, mellékhatások, fehérjék, betegségek, tudományos cikkek — minden elérhető egyetlen AI-felületen.' if hu else 'Drugs, compounds, side effects, proteins, diseases, scientific papers — all accessible through a single AI interface.'}</p>
   <table>
     <tr><th>{'Eszköz' if hu else 'Tool'}</th><th>{'Leírás' if hu else 'Description'}</th></tr>
@@ -1114,6 +1212,7 @@ def _build_landing(lang: str) -> str:
     <tr><td colspan="2" class="cat">{'📚 Irodalom & betegség' if hu else '📚 Literature & disease'}</td></tr>
     <tr><td>biomed_search_literature</td><td>{'30M+ tudományos cikk (Europe PMC)' if hu else '30M+ scientific papers (Europe PMC)'}</td></tr>
     <tr><td>biomed_disease_info</td><td>{'Betegség-célpont asszociációk' if hu else 'Disease-target associations'}</td></tr>
+    <tr><td>biomed_health_topics</td><td>{'Közérthető betegtájékoztatás (MedlinePlus)' if hu else 'Plain-language health information (MedlinePlus)'}</td></tr>
   </table>
 </div>
 

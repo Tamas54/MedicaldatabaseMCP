@@ -16,11 +16,12 @@ When health questions arise, we turn to AI chatbots. But chatbots alone — with
 | **Europe PMC** (EMBL-EBI) | 30M+ scientific papers (PubMed, PMC, preprints) |
 | **UniProt** (EMBL-EBI) | Protein info, functions, disease associations |
 | **AlphaFold DB** (DeepMind) | 241M predicted protein structures |
+| **MedlinePlus** (NIH/NLM) | Plain-language health topics (English, Spanish) |
 | **Open Targets** (EMBL-EBI/Sanger) | Disease-target associations, drug evidence |
 | **OpenFDA** (US FDA) | Adverse event reports (FAERS) |
 | **OGYÉI** (Hungary) | Hungarian drug registry |
 
-## Tools (11)
+## Tools (12)
 
 ### Drugs
 - `biomed_search_drug` — Drug/compound search (ChEMBL)
@@ -38,6 +39,7 @@ When health questions arise, we turn to AI chatbots. But chatbots alone — with
 - `biomed_protein_structure` — AlphaFold 3D structure + confidence
 
 ### Literature & disease
+- `biomed_health_topics` — Plain-language health information (MedlinePlus)
 - `biomed_search_literature` — 30M+ scientific papers (Europe PMC)
 - `biomed_disease_info` — Disease-target associations (Open Targets)
 
@@ -113,11 +115,12 @@ Ha egészségügyi kérdésünk van, egyre gyakrabban fordulunk chatbotokhoz. De
 | **Europe PMC** (EMBL-EBI) | 30M+ tudományos cikk (PubMed, PMC, preprintek) |
 | **UniProt** (EMBL-EBI) | Fehérje információk, funkciók, betegség-asszociációk |
 | **AlphaFold DB** (DeepMind) | 241M prediktált fehérjeszerkezet |
+| **MedlinePlus** (NIH/NLM) | Közérthető egészségügyi tájékoztatás (angol, spanyol) |
 | **Open Targets** (EMBL-EBI/Sanger) | Betegség-célpont asszociációk, gyógyszer evidencia |
 | **OpenFDA** (US FDA) | Mellékhatás-jelentések (FAERS) |
 | **OGYÉI** (Magyarország) | Magyar gyógyszeradatbázis |
 
-## Eszközök (11)
+## Eszközök (12)
 
 ### Gyógyszerek
 - `biomed_search_drug` — Gyógyszer/hatóanyag keresés (ChEMBL)
@@ -135,6 +138,7 @@ Ha egészségügyi kérdésünk van, egyre gyakrabban fordulunk chatbotokhoz. De
 - `biomed_protein_structure` — AlphaFold 3D struktúra
 
 ### Irodalom & betegség
+- `biomed_health_topics` — Közérthető betegtájékoztatás (MedlinePlus)
 - `biomed_search_literature` — 30M+ tudományos cikk (Europe PMC)
 - `biomed_disease_info` — Betegség-célpont asszociációk
 
