@@ -41,6 +41,9 @@ OPENFDA_BASE = "https://api.fda.gov"
 OGYEI_BASE = "https://ogyei.gov.hu"
 HPO_BASE = "https://ontology.jax.org/api"
 PUBCHEM_BASE = "https://pubchem.ncbi.nlm.nih.gov/rest"
+CLINPGX_BASE = "https://api.clinpgx.org/v1/data"
+ORPHADATA_BASE = "https://api.orphadata.com"
+CLINVAR_BASE = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
 
 # UniProt accession (https://www.uniprot.org/help/accession_numbers), nagybetűs alak
 UNIPROT_ACC_RE = re.compile(
@@ -89,7 +92,7 @@ CACHE_MAX = 256                          # bejegyzések száma (LRU)
 # nincs benne: ott a CSRF-token és a munkamenet-süti miatt a válasz állapotfüggő.
 _CACHEABLE_PREFIXES = (
     CHEMBL_BASE, EPMC_BASE, UNIPROT_BASE, ALPHAFOLD_BASE, OPENTARGETS_GQL, OPENFDA_BASE,
-    PUBCHEM_BASE,
+    PUBCHEM_BASE, CLINPGX_BASE, ORPHADATA_BASE, CLINVAR_BASE,
 )
 
 
@@ -1880,10 +1883,10 @@ def _build_landing(lang: str) -> str:
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{'BioMedMCP — Adatokon alapuló diagnózis-segítő és felkészítés az orvosi beszélgetésre' if hu else 'BioMedMCP — Data-Backed Diagnostic Support and Doctor-Visit Preparation'}</title>
-<meta name="description" content="{'A chatbotod adatok nélkül találgat. A BioMedMCP 13 orvosi adatbázissal ruházza fel — diagnózis-segítő, felkészítés az orvosi beszélgetésre, tünetkereső, klinikai vizsgálatok, gyógyszertájékoztató, tudományos irodalom, egy kattintással.' if hu else 'Your chatbot is guessing without data. BioMedMCP equips it with 13 medical databases — diagnostic support, preparation for your doctor visit, symptom lookup, clinical trials, drug info, scientific literature, one click setup.'}">
+<meta name="description" content="{'A chatbotod adatok nélkül találgat. A BioMedMCP 16 orvosi adatbázissal ruházza fel — diagnózis-segítő, felkészítés az orvosi beszélgetésre, tünetkereső, klinikai vizsgálatok, gyógyszertájékoztató, tudományos irodalom, egy kattintással.' if hu else 'Your chatbot is guessing without data. BioMedMCP equips it with 16 medical databases — diagnostic support, preparation for your doctor visit, symptom lookup, clinical trials, drug info, scientific literature, one click setup.'}">
 <meta name="keywords" content="{'gyógyszer kereső, mellékhatások, hatóanyag, orvosi adatbázis, MCP szerver, ChatGPT orvosi, Claude orvosi, informált beteg, OGYÉI, ChEMBL, PubMed' if hu else 'drug search, side effects, active ingredients, medical database, MCP server, ChatGPT medical, Claude medical, informed patient, ChEMBL, PubMed, OpenFDA'}">
 <meta property="og:title" content="BioMedMCP — {'Felkészült páciens asszisztens' if hu else 'Informed Patient Assistant'}">
-<meta property="og:description" content="{'13 orvosi adatbázis a chatbotodban. Diagnózis-segítő és felkészítés az orvosi beszélgetésre, nem találgatás.' if hu else '13 medical databases in your chatbot. Diagnostic support and doctor-visit preparation, not guesswork.'}">
+<meta property="og:description" content="{'16 orvosi adatbázis a chatbotodban. Diagnózis-segítő és felkészítés az orvosi beszélgetésre, nem találgatás.' if hu else '16 medical databases in your chatbot. Diagnostic support and doctor-visit preparation, not guesswork.'}">
 <meta property="og:type" content="website">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1958,7 +1961,7 @@ def _build_landing(lang: str) -> str:
 <div class="hero">
   <h1>BioMedMCP</h1>
   <p class="tagline">{'Adatokon alapuló válaszok a tüneteire. Segít megérteni, mi történhet — kizárni, ami valószínűtlen — és felkészülten menni orvoshoz.' if hu else 'Data-driven answers to your symptoms. Understand what may be happening — rule out what is unlikely — and see your doctor prepared.'}</p>
-  <p class="sub">{'Ha egészségügyi kérdésünk van, egyre gyakrabban fordulunk chatbotokhoz. De a chatbot önmagában — adatok nélkül — találgat. A BioMedMCP 13 orvosi adatbázissal és a legfrissebb kutatásokkal ruházza fel a Claude-ot vagy ChatGPT-t: a chatbot így már képes adatokon alapuló diagnózis-kezdeményt adni, a tüneteket valódi klinikai evidenciával összevetni, kizárni a valószínűtlen eseteket, és segíteni Önt felkészülten, a helyes kérdésekkel menni orvoshoz.' if hu else 'When health questions arise, we increasingly turn to AI chatbots. But chatbots alone — without data — are just guessing. BioMedMCP equips Claude or ChatGPT with 13 biomedical databases and the latest research: your chatbot can now provide data-backed diagnostic leads, match symptoms against real clinical evidence, rule out unlikely conditions, and help you walk into your appointment prepared with the right questions.'}</p>
+  <p class="sub">{'Ha egészségügyi kérdésünk van, egyre gyakrabban fordulunk chatbotokhoz. De a chatbot önmagában — adatok nélkül — találgat. A BioMedMCP 16 orvosi adatbázissal és a legfrissebb kutatásokkal ruházza fel a Claude-ot vagy ChatGPT-t: a chatbot így már képes adatokon alapuló diagnózis-kezdeményt adni, a tüneteket valódi klinikai evidenciával összevetni, kizárni a valószínűtlen eseteket, és segíteni Önt felkészülten, a helyes kérdésekkel menni orvoshoz.' if hu else 'When health questions arise, we increasingly turn to AI chatbots. But chatbots alone — without data — are just guessing. BioMedMCP equips Claude or ChatGPT with 16 biomedical databases and the latest research: your chatbot can now provide data-backed diagnostic leads, match symptoms against real clinical evidence, rule out unlikely conditions, and help you walk into your appointment prepared with the right questions.'}</p>
   <div class="badges">
     <span>ChEMBL</span>
     <span>Europe PMC</span>
@@ -2021,7 +2024,7 @@ def _build_landing(lang: str) -> str:
 </div>
 
 <div class="tools">
-  <h2>{'Elérhető eszközök (18)' if hu else 'Available tools (18)'}</h2>
+  <h2>{'Elérhető eszközök (22)' if hu else 'Available tools (22)'}</h2>
   <p class="tools-intro">{'Gyógyszerek, hatóanyagok, mellékhatások, fehérjék, betegségek, tudományos cikkek — minden elérhető egyetlen AI-felületen.' if hu else 'Drugs, compounds, side effects, proteins, diseases, scientific papers — all accessible through a single AI interface.'}</p>
   <table>
     <tr><th>{'Eszköz' if hu else 'Tool'}</th><th>{'Leírás' if hu else 'Description'}</th></tr>
@@ -2033,6 +2036,8 @@ def _build_landing(lang: str) -> str:
     <tr><td>biomed_drug_info</td><td>{'Indikációk, visszavonás (Open Targets)' if hu else 'Indications, withdrawals (Open Targets)'}</td></tr>
     <tr><td>biomed_drug_adverse_events</td><td>{'Mellékhatás-statisztikák (FDA)' if hu else 'Adverse event statistics (FDA FAERS)'}</td></tr>
     <tr><td>biomed_drug_label</td><td>{'Javallat, ellenjavallat, kölcsönhatások (FDA-címke)' if hu else 'Indications, contraindications, interactions (FDA label)'}</td></tr>
+    <tr><td>biomed_drug_recalls</td><td>{'Gyógyszer-visszahívások (FDA)' if hu else 'Drug recalls (FDA)'}</td></tr>
+    <tr><td>biomed_pharmacogenetics</td><td>{'Gyógyszergenetikai ajánlások (ClinPGx)' if hu else 'Pharmacogenetic guidelines (ClinPGx)'}</td></tr>
     <tr><td>biomed_pubchem</td><td>{'Kémiai adatok, GHS-besorolás (PubChem)' if hu else 'Chemical data, GHS classification (PubChem)'}</td></tr>
     <tr><td colspan="2" class="cat">{'🇭🇺 Magyar adatbázis' if hu else '🇭🇺 Hungarian database'}</td></tr>
     <tr><td>biomed_ogyei_search</td><td>{'OGYÉI gyógyszeradatbázis keresés' if hu else 'OGYÉI drug registry search (Hungary)'}</td></tr>
@@ -2041,8 +2046,10 @@ def _build_landing(lang: str) -> str:
     <tr><td colspan="2" class="cat">{'🧬 Fehérje & struktúra' if hu else '🧬 Protein & structure'}</td></tr>
     <tr><td>biomed_protein_info</td><td>{'Fehérje keresés, funkció (UniProt)' if hu else 'Protein search, function (UniProt)'}</td></tr>
     <tr><td>biomed_protein_structure</td><td>{'AlphaFold 3D struktúra' if hu else 'AlphaFold 3D structure'}</td></tr>
+    <tr><td>biomed_clinvar</td><td>{'Genetikai variánsok besorolása (ClinVar)' if hu else 'Genetic variant classification (ClinVar)'}</td></tr>
     <tr><td colspan="2" class="cat">{'📚 Irodalom & betegség' if hu else '📚 Literature & disease'}</td></tr>
     <tr><td>biomed_symptom_search</td><td>{'Tünetek alapján betegségek (HPO, főként ritka betegségek)' if hu else 'Diseases by symptoms (HPO, mainly rare diseases)'}</td></tr>
+    <tr><td>biomed_rare_disease</td><td>{'Ritka betegségek adatlapja (Orphanet)' if hu else 'Rare disease details (Orphanet)'}</td></tr>
     <tr><td>biomed_search_literature</td><td>{'30M+ tudományos cikk (Europe PMC)' if hu else '30M+ scientific papers (Europe PMC)'}</td></tr>
     <tr><td>biomed_clinical_trials</td><td>{'Klinikai vizsgálatok (ClinicalTrials.gov)' if hu else 'Clinical trials (ClinicalTrials.gov)'}</td></tr>
     <tr><td>biomed_disease_info</td><td>{'Betegség-célpont asszociációk' if hu else 'Disease-target associations'}</td></tr>
@@ -2245,6 +2252,476 @@ async def biomed_pubchem(compound: str) -> str:
 
     lines.append(f"\n🔗 [PubChem-oldal](https://pubchem.ncbi.nlm.nih.gov/compound/{cid})")
     lines.append("*Forrás: PubChem (NIH/NLM, közkincs adat).*")
+    lines.append(MEDICAL_DISCLAIMER)
+    return "\n".join(lines)
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# TOOL 19: biomed_drug_recalls — OpenFDA gyógyszer-visszahívások (enforcement)
+# ═══════════════════════════════════════════════════════════════════════════════
+
+RECALL_CLASSES = {
+    "Class I": "súlyos egészségkárosodás vagy halál is lehet a következmény",
+    "Class II": "átmeneti vagy visszafordítható ártalom lehetséges, súlyos következmény kevéssé valószínű",
+    "Class III": "egészségkárosodás nem valószínű",
+}
+
+
+@mcp.tool()
+async def biomed_drug_recalls(drug_name: str, status: str = "all", limit: int = 5) -> str:
+    """Amerikai (FDA) gyógyszer-visszahívások egy hatóanyagra vagy márkanévre, a legfrissebbek elöl.
+
+    A visszahívás mindig meghatározott gyártási tételekre és az amerikai piacra vonatkozik: nem jelenti,
+    hogy a hatóanyag veszélyes, vagy hogy a Magyarországon kapható készítmény érintett.
+
+    Args:
+        drug_name: Hatóanyag vagy márkanév angolul (pl. 'metformin', 'valsartan')
+        status: 'all' (default) vagy 'ongoing' (csak a még folyamatban lévők)
+        limit: Találatok száma (1–15, default 5)
+    """
+    status = str(status).strip().lower()
+    if status not in ("all", "ongoing"):
+        return "❌ OpenFDA visszahívás: a status értéke 'all' vagy 'ongoing' lehet."
+    term = _fda_term(drug_name)
+    if not term:
+        return "❌ OpenFDA visszahívás: Adjon meg egy hatóanyagot vagy márkanevet (pl. 'metformin')."
+    limit = _clamp(limit, 1, 15)
+
+    search = (f'(openfda.generic_name:"{term}" OR openfda.brand_name:"{term}" '
+              f'OR product_description:"{term}")')
+    if status == "ongoing":
+        search += ' AND status:"Ongoing"'
+    which = "folyamatban lévő " if status == "ongoing" else ""
+    http = _http()
+    try:
+        resp = await http.get(f"{OPENFDA_BASE}/drug/enforcement.json",
+                              params={"search": search, "sort": "report_date:desc", "limit": limit})
+        if resp.status_code == 404:  # az openFDA így jelzi a nulla találatot
+            return (f"Nincs {which}FDA-visszahívás a(z) '{drug_name}' névre. Ez nem zárja ki, hogy más "
+                    "országban volt visszahívás (magyar adatok: OGYÉI/NNGYK közlemények).")
+        resp.raise_for_status()
+        data = resp.json()
+    except Exception as e:
+        return _err(e, "OpenFDA visszahívás")
+
+    results = data.get("results") or []
+    if not results:
+        return f"Nincs {which}FDA-visszahívás a(z) '{drug_name}' névre."
+    total = ((data.get("meta") or {}).get("results") or {}).get("total") or len(results)
+
+    lines = [f"## ⚠️ FDA-visszahívások: '{drug_name}'",
+             f"**Összes {which}találat**: {total}; megjelenítve (legfrissebbek): {len(results)}\n"]
+    seen_classes = []
+    for r in results:
+        cls = r.get("classification") or "besorolás nélkül"
+        if cls in RECALL_CLASSES and cls not in seen_classes:
+            seen_classes.append(cls)
+        lines.append(f"### {_label_date(r.get('report_date'))} — {cls} ({r.get('status') or 'N/A'})")
+        lines.append(f"**Termék**: {_shorten(str(r.get('product_description') or 'N/A'), 200)}")
+        lines.append(f"**Ok**: {_shorten(str(r.get('reason_for_recall') or 'N/A'), 300)}")
+        lines.append(f"**Érintett tétel(ek)**: {_shorten(str(r.get('code_info') or 'N/A'), 160)}")
+        lines.append(f"**Cég**: {r.get('recalling_firm') or 'N/A'} | **Szám**: {r.get('recall_number') or 'N/A'}\n")
+
+    if seen_classes:
+        lines.append("**Besorolás**: " + "; ".join(
+            f"{c}: {RECALL_CLASSES[c]}" for c in sorted(seen_classes, key=list(RECALL_CLASSES).index)) + ".")
+    lines.append("\n*A visszahívás csak a felsorolt tételekre és az amerikai piacra vonatkozik. Ne hagyja abba a "
+                 "gyógyszerét magától: a dobozon lévő tételszámmal kérdezze meg gyógyszerészét vagy orvosát.*")
+    lines.append("*Forrás: FDA (openFDA enforcement reports).*")
+    lines.append(MEDICAL_DISCLAIMER)
+    return "\n".join(lines)
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# TOOL 20: biomed_clinvar — NCBI ClinVar (genetikai variánsok klinikai besorolása)
+# ═══════════════════════════════════════════════════════════════════════════════
+
+CLINVAR_STARS = {
+    "practice guideline": 4,
+    "reviewed by expert panel": 3,
+    "criteria provided, multiple submitters, no conflicts": 2,
+    "criteria provided, conflicting classifications": 1,
+    "criteria provided, single submitter": 1,
+}
+CLINVAR_QUERY_MAX = 120
+_GENE_RE = re.compile(r"[A-Z][A-Z0-9-]{1,14}")
+
+
+CLINVAR_MATCH_FETCH = 100    # pontos egyeztetésnél ennyi jelöltből szűrünk
+_RSID_RE = re.compile(r"rs(\d+)", re.I)
+_HGVS_RE = re.compile(r"(?<![A-Za-z])[cgmnpr]\.[^\s]+")
+
+
+def _clinvar_query(query: str, significance: str):
+    """(keresőkifejezés, pontos-egyezés szűrő vagy None).
+
+    A ClinVar keresője a HGVS-t és az rsID-t szabad szövegként is illeszti, ezért más variánsokat is
+    visszaad; ezeknél a találatokat utólag pontosan egyeztetjük.
+    """
+    q = " ".join(re.sub(r'["\\\[\]]', " ", str(query or "")).split())
+    if not q:
+        return "", None
+    match = None
+    rsid = _RSID_RE.fullmatch(q)
+    hgvs = _HGVS_RE.search(q)
+    if rsid:
+        term, match = f"({q})", ("rsid", rsid.group(1))
+    elif hgvs:
+        change = re.sub(r"(dup|del)[ACGT]+$", r"\1", hgvs.group(0).strip("()"))
+        rest = q[:hgvs.start()].strip(" :(")
+        if _GENE_RE.fullmatch(rest.upper()):          # "BRCA1 c.5266dup"
+            term, match = f'"{change}" AND {rest.upper()}[gene]', ("hgvs", change)
+        else:                                         # "NM_007294.4:c.5266dup"
+            term, match = f'"{q}"', ("hgvs", change)
+    elif _GENE_RE.fullmatch(q):
+        term = f"{q}[gene]"
+    else:
+        term = f"({q})"
+    if significance == "pathogenic":
+        term += ' AND ("clinsig pathogenic"[Properties] OR "clinsig likely path"[Properties])'
+    return term, match
+
+
+def _clinvar_matches(record: dict, match) -> bool:
+    kind, value = match
+    variations = record.get("variation_set") or []
+    if kind == "rsid":
+        return any(x.get("db_source") == "dbSNP" and str(x.get("db_id")) == value
+                   for v in variations for x in v.get("variation_xrefs") or [])
+    texts = [record.get("title") or "", record.get("protein_change") or ""]
+    for v in variations:
+        texts += [v.get("cdna_change") or "", v.get("variation_name") or ""] + list(v.get("aliases") or [])
+    exact = re.compile(re.escape(value) + r"(?![A-Za-z0-9_>=*+\-])", re.I)
+    return any(exact.search(str(t)) for t in texts)
+
+
+@mcp.tool()
+async def biomed_clinvar(query: str, significance: str = "all", limit: int = 5) -> str:
+    """Genetikai variánsok klinikai besorolása az NCBI ClinVar-ból.
+
+    A ClinVar beküldött laboratóriumi értékeléseket gyűjt. Egy találat NEM diagnózis: a saját genetikai
+    leletet mindig klinikai genetikus vagy genetikai tanácsadó értékelje.
+
+    Args:
+        query: Génjel nagybetűvel (pl. 'BRCA1'), rsID (pl. 'rs6025') vagy HGVS-leírás
+               (pl. 'NM_007294.4:c.5266dup')
+        significance: 'all' (default) vagy 'pathogenic' (csak patogén és valószínűleg patogén)
+        limit: Találatok száma (1–15, default 5)
+    """
+    significance = str(significance).strip().lower()
+    if significance not in ("all", "pathogenic"):
+        return "❌ ClinVar: a significance értéke 'all' vagy 'pathogenic' lehet."
+    if len(str(query or "")) > CLINVAR_QUERY_MAX:
+        return f"❌ ClinVar: A keresés túl hosszú (legfeljebb {CLINVAR_QUERY_MAX} karakter)."
+    term, match = _clinvar_query(query, significance)
+    if not term:
+        return "❌ ClinVar: Adjon meg génjelet, rsID-t vagy HGVS-leírást (pl. 'BRCA1', 'rs6025')."
+    limit = _clamp(limit, 1, 15)
+
+    http = _http()
+    try:
+        resp = await http.get(f"{CLINVAR_BASE}/esearch.fcgi",
+                              params={"db": "clinvar", "term": term, "retmode": "json",
+                                      "retmax": CLINVAR_MATCH_FETCH if match else limit})
+        resp.raise_for_status()
+        found = resp.json().get("esearchresult") or {}
+        ids = found.get("idlist") or []
+        if not ids:
+            return f"Nincs ClinVar-találat erre: '{query}'" + (
+                " (patogén besorolással)." if significance == "pathogenic" else ".")
+        resp = await http.get(f"{CLINVAR_BASE}/esummary.fcgi",
+                              params={"db": "clinvar", "id": ",".join(ids), "retmode": "json"})
+        resp.raise_for_status()
+        records = resp.json().get("result") or {}
+    except Exception as e:
+        return _err(e, "ClinVar")
+
+    total = found.get("count", len(ids))
+    if match:
+        exact = [uid for uid in ids if _clinvar_matches(records.get(uid) or {}, match)]
+        if not exact:
+            return (f"Nincs pontosan egyező ClinVar-bejegyzés erre: '{query}'. A hasonló, de más variánsokat "
+                    "szándékosan nem mutatom. Próbálja génjellel együtt (pl. 'BRCA1 c.5266dup') vagy rsID-vel.")
+        total, ids = len(exact), exact[:limit]
+
+    lines = [f"## 🧬 ClinVar: '{query}'" + (" — patogén / valószínűleg patogén" if significance == "pathogenic" else ""),
+             f"**{'Pontosan egyező' if match else 'Összes'} találat**: {total}; megjelenítve: {len(ids)}\n"]
+    for uid in ids:
+        r = records.get(uid) or {}
+        cls = r.get("germline_classification") or {}
+        review = cls.get("review_status") or ""
+        stars = CLINVAR_STARS.get(review, 0)
+        lines.append(f"### {r.get('title') or uid}")
+        lines.append(f"**Besorolás (örökletes)**: {cls.get('description') or 'nincs'} | "
+                     f"**Megbízhatóság**: {'★' * stars}{'☆' * (4 - stars)} ({review or 'nincs értékelés'})")
+        traits = [t.get("trait_name") for t in cls.get("trait_set") or [] if t.get("trait_name")]
+        traits = [t for t in dict.fromkeys(traits) if t.lower() not in ("not provided", "not specified")]
+        if traits:
+            lines.append("**Kapcsolódó állapot**: " + _shorten("; ".join(traits[:4]), 200))
+        somatic = [(label, (r.get(key) or {}).get("description")) for key, label in
+                   (("oncogenicity_classification", "Onkogenitás"),
+                    ("clinical_impact_classification", "Szomatikus klinikai jelentőség"))]
+        lines.extend(f"**{label}**: {value}" for label, value in somatic if value)
+        lines.append(f"🔗 [ClinVar {r.get('accession') or uid}](https://www.ncbi.nlm.nih.gov/clinvar/variation/{uid}/)\n")
+
+    lines.append("*A csillagok az értékelés megalapozottságát jelzik (nem a veszélyességet). A 'bizonytalan "
+                 "jelentőségű' (VUS) eredmény nem jelent betegséget. A saját genetikai leletet klinikai "
+                 "genetikus vagy genetikai tanácsadó értékelje.*")
+    lines.append("*Forrás: NCBI ClinVar (NIH/NLM, közkincs adat).*")
+    lines.append(MEDICAL_DISCLAIMER)
+    return "\n".join(lines)
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# TOOL 21: biomed_rare_disease — Orphadata (Orphanet, ritka betegségek)
+# ═══════════════════════════════════════════════════════════════════════════════
+
+ORPHA_LIST_TTL = 86400.0
+ORPHA_MAX_CANDIDATES = 15
+ORPHA_MAX_SYMPTOMS = 20
+ORPHA_QUERY_MAX = 120
+_orpha_list: tuple[float, list] | None = None
+_orpha_lock = asyncio.Lock()
+
+
+async def _orpha_names(http) -> list:
+    """Az összes (kód, név) pár, 24 órás gyorsítótárral; frissítési hibánál a régi lista marad."""
+    global _orpha_list
+    async with _orpha_lock:
+        if _orpha_list and _now() - _orpha_list[0] < ORPHA_LIST_TTL:
+            return _orpha_list[1]
+        try:
+            resp = await http.get(f"{ORPHADATA_BASE}/rd-cross-referencing/orphacodes", params={"lang": "en"})
+            resp.raise_for_status()
+            results = (resp.json().get("data") or {}).get("results") or []
+            names = [(int(r["ORPHAcode"]), str(r["Preferred term"])) for r in results
+                     if r.get("ORPHAcode") and r.get("Preferred term")]
+            if not names:
+                raise ValueError("üres Orphanet-névlista")
+        except Exception:
+            if _orpha_list:
+                return _orpha_list[1]
+            raise
+        _orpha_list = (_now(), names)
+        return names
+
+
+def _orpha_find(names: list, query: str) -> list:
+    """Pontos névegyezés, ha van; különben a minden keresett szót tartalmazó nevek (rövidebb elöl)."""
+    q = query.casefold()
+    exact = [n for n in names if n[1].casefold() == q]
+    if exact:
+        return exact
+    words = q.split()
+    return sorted((n for n in names if all(w in n[1].casefold() for w in words)), key=lambda n: (len(n[1]), n[1]))
+
+
+def _orpha_prevalence(rows: list) -> list[str]:
+    """Ellenőrzött előfordulási adatok, Európa és világ elöl."""
+    order = {"Europe": 0, "Worldwide": 1}
+    good = [r for r in rows if r.get("PrevalenceValidationStatus") == "Validated"
+            and r.get("PrevalenceClass") and r.get("PrevalenceClass") != "Unknown"]
+    good.sort(key=lambda r: order.get(r.get("PrevalenceGeographic"), 2))
+    return list(dict.fromkeys(
+        f"{r.get('PrevalenceGeographic') or '?'}: {r['PrevalenceClass']} ({r.get('PrevalenceType') or '?'})"
+        for r in good))[:4]
+
+
+@mcp.tool()
+async def biomed_rare_disease(query: str) -> str:
+    """Ritka betegség adatai az Orphanet (Orphadata) alapján.
+
+    Meghatározás, öröklődés, kezdeti életkor, előfordulás, jellemző tünetek (HPO) és kódok
+    (ORPHA, BNO-10/ICD-10, ICD-11, OMIM). A keresés a betegség angol nevével vagy ORPHA-kóddal
+    működik. Nem diagnosztikai eszköz.
+
+    Args:
+        query: A betegség angol neve (pl. 'Marfan syndrome') vagy ORPHA-kód (pl. 'ORPHA:558', '558')
+    """
+    q = " ".join(str(query or "").split())
+    if len(q) < 2 and not q.isdigit():
+        return "❌ Orphanet: Adjon meg egy angol betegségnevet vagy ORPHA-kódot (pl. 'Marfan syndrome', '558')."
+    if len(q) > ORPHA_QUERY_MAX:
+        return f"❌ Orphanet: A keresés túl hosszú (legfeljebb {ORPHA_QUERY_MAX} karakter)."
+
+    http = _http()
+    m = re.fullmatch(r"(?:ORPHA\s*:?\s*)?(\d{1,7})", q, re.I)
+    if m:
+        code = int(m.group(1))
+    else:
+        try:
+            found = _orpha_find(await _orpha_names(http), q)
+        except Exception as e:
+            return _err(e, "Orphanet")
+        if not found:
+            return (f"Nincs Orphanet-találat erre: '{q}'. A keresés az angol hivatalos névvel működik "
+                    "(tünetek alapján: biomed_symptom_search).")
+        if len(found) > 1:
+            lines = [f"## 🧩 Orphanet: több betegség illik erre: '{q}' ({len(found)})",
+                     "Adja meg az ORPHA-kódot a részletekhez:\n"]
+            lines.extend(f"- **{name}** — ORPHA:{c}" for c, name in found[:ORPHA_MAX_CANDIDATES])
+            if len(found) > ORPHA_MAX_CANDIDATES:
+                lines.append(f"- … és még {len(found) - ORPHA_MAX_CANDIDATES}")
+            return "\n".join(lines)
+        code = found[0][0]
+
+    async def fetch(dataset: str):
+        r = await http.get(f"{ORPHADATA_BASE}/{dataset}/orphacodes/{code}", params={"lang": "en"})
+        if r.status_code == 404:
+            return {}
+        r.raise_for_status()
+        return (r.json().get("data") or {}).get("results") or {}
+
+    results = await asyncio.gather(
+        fetch("rd-cross-referencing"), fetch("rd-natural_history"), fetch("rd-epidemiology"),
+        fetch("rd-phenotypes"), return_exceptions=True)
+    base, history, epi, pheno = results
+    if isinstance(base, Exception):
+        return _err(base, "Orphanet")
+    if not base:
+        return f"Nincs ilyen ORPHA-kód: {code}."
+    failed = any(isinstance(x, Exception) for x in (history, epi, pheno))
+    history, epi, pheno = ({} if isinstance(x, Exception) else x for x in (history, epi, pheno))
+
+    lines = [f"## 🧩 {base.get('Preferred term') or code} (ORPHA:{code})"]
+    synonyms = base.get("Synonym") or []
+    if synonyms:
+        lines.append("**Más nevek**: " + ", ".join(str(x) for x in synonyms[:6]))
+    definition = next((i.get("Definition") for i in base.get("SummaryInformation") or [] if i.get("Definition")), "")
+    if definition:
+        lines.append(f"\n{definition}\n")
+    if history.get("TypeOfInheritance"):
+        lines.append("**Öröklődés**: " + ", ".join(history["TypeOfInheritance"]))
+    if history.get("AverageAgeOfOnset"):
+        lines.append("**Kezdet**: " + ", ".join(history["AverageAgeOfOnset"]))
+    prevalence = _orpha_prevalence(epi.get("Prevalence") or [])
+    if prevalence:
+        lines.append("**Előfordulás (ellenőrzött adatok)**: " + "; ".join(prevalence))
+    codes: dict = {}
+    for ref in base.get("ExternalReference") or []:
+        if ref.get("Source") in ("ICD-10", "ICD-11", "OMIM") and ref.get("Reference"):
+            codes.setdefault(ref["Source"], []).append(str(ref["Reference"]))
+    if codes:
+        lines.append("**Kódok**: " + " | ".join(f"{k}: {', '.join(v[:4])}" for k, v in codes.items()))
+
+    assoc = (pheno.get("Disorder") or {}).get("HPODisorderAssociation") or []
+    symptoms = []
+    for freq, label in (("Obligate", "mindig"), ("Very frequent", "nagyon gyakori"), ("Frequent", "gyakori")):
+        symptoms += [f"- {(a.get('HPO') or {}).get('HPOTerm')} ({label}; {(a.get('HPO') or {}).get('HPOId')})"
+                     for a in assoc if str(a.get("HPOFrequency") or "").startswith(freq)
+                     and (a.get("HPO") or {}).get("HPOTerm")]
+    if symptoms:
+        lines.append(f"\n### Jellemző tünetek (gyakori: {len(symptoms)}, megjelenítve: {min(len(symptoms), ORPHA_MAX_SYMPTOMS)})\n")
+        lines.extend(symptoms[:ORPHA_MAX_SYMPTOMS])
+    if failed:
+        lines.append("\n⚠️ Az adatok egy részét most nem sikerült lekérni.")
+
+    if base.get("OrphanetURL"):
+        lines.append(f"\n🔗 [Orphanet-oldal]({base['OrphanetURL']})")
+    version = str(base.get("Date") or "")[:10]
+    lines.append(f"*Forrás: Orphadata Science: Free access data from Orphanet. © INSERM 1999 (CC BY 4.0), "
+                 f"adatverzió: {version or 'N/A'}. Az eszköz Orphanet-adatot használ; az MI-asszisztens "
+                 "válasza ettől eltérhet.*")
+    lines.append(MEDICAL_DISCLAIMER)
+    return "\n".join(lines)
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# TOOL 22: biomed_pharmacogenetics — ClinPGx (gyógyszergenetikai ajánlások)
+# ═══════════════════════════════════════════════════════════════════════════════
+
+PGX_SOURCES = ("CPIC", "DPWG")            # ezek elöl; a többi forrás utánuk
+PGX_MAX_GUIDELINES = 6
+PGX_SUMMARY_CHARS = 600
+PGX_MAX_LABELS = 8
+
+
+def _pgx_text(markdown: dict | None) -> str:
+    raw = str((markdown or {}).get("html") or "")
+    return " ".join(html.unescape(re.sub(r"<[^>]+>", " ", raw)).split())
+
+
+@mcp.tool()
+async def biomed_pharmacogenetics(drug_name: str, gene: str = "") -> str:
+    """Gyógyszergenetikai ajánlások: mely gének befolyásolják egy gyógyszer hatását (ClinPGx).
+
+    A CPIC, a holland DPWG és más szakmai testületek irányelveinek összefoglalói, valamint a
+    gyógyszercímkék genetikai megjegyzései. Az ajánlások orvosoknak szólnak; a gyógyszert vagy az adagot
+    genetikai lelet alapján csak orvos módosíthatja.
+
+    Args:
+        drug_name: Hatóanyag angol neve (pl. 'clopidogrel', 'warfarin', 'codeine'); márkanév helyett
+                   a hatóanyag kell (biomed_rxnorm segít)
+        gene: Opcionális génszűrő (pl. 'CYP2D6')
+    """
+    drug = " ".join(str(drug_name or "").split()).lower()
+    gene = str(gene or "").strip().upper()
+    if not drug or len(drug) > 100:
+        return "❌ ClinPGx: Adjon meg egy hatóanyagnevet (pl. 'clopidogrel')."
+    if gene and not re.fullmatch(r"[A-Z0-9-]{2,15}", gene):
+        return "❌ ClinPGx: A gén jele betűkből és számokból áll (pl. 'CYP2C19')."
+
+    http = _http()
+
+    async def fetch(path: str) -> list:
+        r = await http.get(f"{CLINPGX_BASE}/{path}",
+                           params={"relatedChemicals.name": drug, "view": "max"})
+        if r.status_code == 404:          # a ClinPGx így jelzi a nulla találatot
+            return []
+        r.raise_for_status()
+        return r.json().get("data") or []
+
+    try:
+        guidelines = await fetch("guidelineAnnotation")
+    except Exception as e:
+        return _err(e, "ClinPGx")
+    try:                                   # egymás után: a ClinPGx másodpercenként 2 kérést enged
+        labels, labels_failed = await fetch("label"), False
+    except Exception as e:
+        logger.warning("ClinPGx címkék: %s", type(e).__name__)
+        labels, labels_failed = [], True
+
+    def genes(item: dict) -> list[str]:
+        return [g.get("symbol") for g in item.get("relatedGenes") or [] if g.get("symbol")]
+
+    if gene:
+        guidelines = [g for g in guidelines if gene in genes(g)]
+        labels = [x for x in labels if gene in genes(x)]
+    what = f"'{drug}'" + (f" és {gene}" if gene else "")
+    if not guidelines and not labels:
+        extra = " A címke-adatok most nem érhetők el." if labels_failed else ""
+        return (f"Nincs ClinPGx-ajánlás erre: {what}. Márkanév helyett a hatóanyag angol nevét adja meg "
+                f"(biomed_rxnorm). A találat hiánya nem jelenti, hogy a génjeinek nincs szerepe.{extra}")
+
+    order = {s: i for i, s in enumerate(PGX_SOURCES)}
+    guidelines.sort(key=lambda g: order.get(g.get("source"), len(order)))
+    lines = [f"## 🧬💊 Gyógyszergenetika: {what}"]
+    all_genes = list(dict.fromkeys(g for item in guidelines + labels for g in genes(item)))
+    if all_genes:
+        lines.append("**Érintett gének**: " + ", ".join(all_genes[:12]))
+    if guidelines:
+        lines.append(f"\n### Irányelvek ({len(guidelines)})\n")
+        for g in guidelines[:PGX_MAX_GUIDELINES]:
+            lines.append(f"**{g.get('source') or '?'}** — {', '.join(genes(g)) or 'gén nincs megadva'}")
+            summary = _pgx_text(g.get("summaryMarkdown"))
+            if summary:
+                lines.append(_shorten(summary, PGX_SUMMARY_CHARS))
+            if g.get("id"):
+                lines.append(f"🔗 https://www.clinpgx.org/guidelineAnnotation/{g['id']}\n")
+        if len(guidelines) > PGX_MAX_GUIDELINES:
+            lines.append(f"… és még {len(guidelines) - PGX_MAX_GUIDELINES} irányelv.")
+    if labels:
+        lines.append(f"\n### Genetikai megjegyzés a gyógyszercímkékben ({len(labels)})\n")
+        for x in labels[:PGX_MAX_LABELS]:
+            name = str(x.get("name") or "").replace("Annotation of ", "")
+            lines.append(f"- {name}" + (f" — https://www.clinpgx.org/labelAnnotation/{x['id']}" if x.get("id") else ""))
+    if labels_failed:
+        lines.append("\n⚠️ A gyógyszercímke-adatokat most nem sikerült lekérni.")
+
+    lines.append("\n*Az irányelvek szakembereknek szólnak. A gyógyszert vagy az adagot genetikai lelet alapján "
+                 "ne módosítsa magától; kérdezze orvosát vagy gyógyszerészét.*")
+    lines.append("*Forrás: ClinPGx / PharmGKB, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/); "
+                 "a szövegek rövidítve. Az adat kutatási célú, pontossága nem garantált.*")
     lines.append(MEDICAL_DISCLAIMER)
     return "\n".join(lines)
 
