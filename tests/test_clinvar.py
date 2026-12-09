@@ -108,3 +108,50 @@ async def test_hiba():
 ])
 async def test_hibas_bemenet(kwargs, resz):
     assert resz in await server.biomed_clinvar(**kwargs)
+
+
+# ── referencia-alak (c.1601=) ───────────────────────────────────────────────────
+
+REF = _rec("NM_000130.5(F5):c.1601= (p.Arg534=)", "c.1601=", dbsnp="6025", cls="Conflicting")
+LEIDEN = _rec("NM_000130.4(F5):c.1601G>A (p.Arg534Gln)", "c.1601G>A", dbsnp="6025", cls="drug response")
+
+
+@respx.mock
+async def test_referencia_alak_kimarad_ha_van_valodi_varians():
+    _mock({"1": REF, "2": LEIDEN})
+    out = await server.biomed_clinvar("rs6025")
+    assert "c.1601G>A" in out and "c.1601=" not in out
+    assert "**Pontosan egyező találat**: 1" in out and "1 referencia-alak bejegyzés" in out
+
+
+@respx.mock
+async def test_csak_referencia_eseten_megmarad():
+    _mock({"1": REF})
+    out = await server.biomed_clinvar("rs6025")
+    assert "c.1601=" in out and "referencia-alak bejegyzés" not in out
+
+
+@respx.mock
+async def test_kifejezetten_kert_referencia_alak_megmarad():
+    _mock({"1": REF, "2": LEIDEN})
+    out = await server.biomed_clinvar("F5 c.1601=")
+    assert "c.1601=" in out and "c.1601G>A" not in out
+
+
+@pytest.mark.parametrize("cim,ref", [
+    ("X:c.1601= (p.Arg534=)", True), ("X:c.1601G>A (p.Arg534Gln)", False),
+    ("X:c.4813T>C (p.Leu1605=)", False),      # néma csere: van DNS-eltérés
+    ("X:g.100_102=", True), ("X:c.5266dup", False),
+    ("X:c.[430C=;1075A=]", True), ("X:c.[430C>T;1075A=]", False), ("CYP2C9*2", False),
+])
+def test_referencia_felismeres(cim, ref):
+    assert server._clinvar_is_reference({"title": cim}) is ref
+
+
+@respx.mock
+async def test_haplotipus_megmarad_de_az_egyszeru_varians_utan():
+    _mock({"1": _rec("X:c.[430C>T;1075A=]", dbsnp="1799853"), "2": _rec("CYP2C9*2", dbsnp="1799853"),
+           "3": _rec("X:c.430= (p.Arg144=)", dbsnp="1799853")})
+    out = await server.biomed_clinvar("rs1799853")
+    assert out.index("### CYP2C9*2") < out.index("### X:c.[430C>T;1075A=]")
+    assert "### X:c.430=" not in out and "1 referencia-alak bejegyzés" in out

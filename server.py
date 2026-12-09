@@ -2377,6 +2377,15 @@ def _clinvar_query(query: str, significance: str):
     return term, match
 
 
+def _clinvar_is_reference(record: dict) -> bool:
+    """Referencia-alak ("c.1601=" vagy "c.[430C=;1075A=]"): a leírás egyik részében sincs eltérés.
+
+    A vegyes haplotípus ("c.[430C>T;1075A=]") és a néma csere ("c.4813T>C (p.Leu1605=)") nem referencia.
+    """
+    m = re.search(r":[cgmnr]\.(\[[^\]]*\]|[^\s(]+)", str(record.get("title") or ""))
+    return bool(m) and all(part.strip().endswith("=") for part in m.group(1).strip("[]").split(";"))
+
+
 def _clinvar_matches(record: dict, match) -> bool:
     kind, value = match
     variations = record.get("variation_set") or []
@@ -2432,11 +2441,20 @@ async def biomed_clinvar(query: str, significance: str = "all", limit: int = 5) 
         return _err(e, "ClinVar")
 
     total = found.get("count", len(ids))
+    hidden_reference = 0
     if match:
         exact = [uid for uid in ids if _clinvar_matches(records.get(uid) or {}, match)]
         if not exact:
             return (f"Nincs pontosan egyező ClinVar-bejegyzés erre: '{query}'. A hasonló, de más variánsokat "
                     "szándékosan nem mutatom. Próbálja génjellel együtt (pl. 'BRCA1 c.5266dup') vagy rsID-vel.")
+        # Ha van valódi eltérés, a referencia-alak bejegyzése félrevezető ("rs6025": a Leiden-variáns
+        # előtt jönne). Ha kifejezetten referencia-alakot kérdeztek ("c.1601="), marad.
+        if not (match[0] == "hgvs" and match[1].endswith("=")):
+            variants = [uid for uid in exact if not _clinvar_is_reference(records.get(uid) or {})]
+            if variants:
+                hidden_reference, exact = len(exact) - len(variants), variants
+        # A több eltérést összefogó (haplotípus) bejegyzések az egyszerű variánsok után jönnek.
+        exact.sort(key=lambda uid: "[" in str((records.get(uid) or {}).get("title") or ""))
         total, ids = len(exact), exact[:limit]
 
     lines = [f"## 🧬 ClinVar: '{query}'" + (" — patogén / valószínűleg patogén" if significance == "pathogenic" else ""),
@@ -2459,6 +2477,9 @@ async def biomed_clinvar(query: str, significance: str = "all", limit: int = 5) 
         lines.extend(f"**{label}**: {value}" for label, value in somatic if value)
         lines.append(f"🔗 [ClinVar {r.get('accession') or uid}](https://www.ncbi.nlm.nih.gov/clinvar/variation/{uid}/)\n")
 
+    if hidden_reference:
+        lines.append(f"*{hidden_reference} referencia-alak bejegyzés (nincs benne eltérés a referencia-szekvenciától) "
+                     "kimaradt.*\n")
     lines.append("*A csillagok az értékelés megalapozottságát jelzik (nem a veszélyességet). A 'bizonytalan "
                  "jelentőségű' (VUS) eredmény nem jelent betegséget. A saját genetikai leletet klinikai "
                  "genetikus vagy genetikai tanácsadó értékelje.*")
