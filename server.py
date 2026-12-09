@@ -1,7 +1,7 @@
 """
 BioMedMCP — Biomedical Intelligence MCP Server
 ================================================
-Az "informált beteg asszisztens" — nem diagnózist ad, hanem kontextust biztosít.
+Az "informált beteg asszisztens" és diagnózis-segítő: adatokat és kontextust ad, a diagnózist az orvos állítja fel.
 
 Integrates:
 - ChEMBL (drug/compound search, mechanisms, alternatives)
