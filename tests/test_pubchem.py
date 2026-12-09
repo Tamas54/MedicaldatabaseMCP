@@ -146,3 +146,34 @@ def test_szinonima_max():
 
 def test_pubchem_gyorsitotar_elotag():
     assert server.PUBCHEM_BASE in server._CACHEABLE_PREFIXES
+
+
+# ── cím: a keresett név a racém alak helyett ────────────────────────────────────
+
+def _racem_props():
+    p = _props()
+    p["PropertyTable"]["Properties"][0]["Title"] = "Ibuprofen, (+-)-"
+    return p
+
+
+@respx.mock
+async def test_racem_cim_helyett_a_keresett_nev():
+    _mock(props=_racem_props(), syns=_syns("IBUPROFEN, (+-)-", "ibuprofen", "Advil"))
+    out = await server.biomed_pubchem("ibuprofen")
+    assert "PubChem: Ibuprofen (CID 3672)" in out
+    assert "(+-)" not in out
+
+
+@pytest.mark.parametrize("keresett,cim,elvart", [
+    ("advil", "Ibuprofen, (+-)-", "Advil – Ibuprofen"),
+    ("paracetamol", "Acetaminophen", "Paracetamol – Acetaminophen"),
+    ("ismeretlen", "Ibuprofen, (+-)-", "Ibuprofen"),
+    ("ismeretlen", None, "ismeretlen"),
+])
+def test_pubchem_cim(keresett, cim, elvart):
+    d = _syns("Advil", "Paracetamol", "ibuprofen")
+    assert server._pubchem_title(keresett, cim, d) == elvart
+
+
+def test_pubchem_cim_szinonimak_nelkul():
+    assert server._pubchem_title("ibuprofen", "Ibuprofen, (+-)-", None) == "Ibuprofen"

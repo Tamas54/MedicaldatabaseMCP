@@ -2093,13 +2093,28 @@ PUBCHEM_NAME_MAX = 100
 _CAS_RE = re.compile(r"\d{2,7}-\d{2}-\d")
 
 
+# A racém alak jelölése a PubChem-nevek végén: "Ibuprofen, (+-)-"
+_RACEMIC_RE = re.compile(r",?\s*\((?:\+-|\+/-|±)\)-?\s*$")
+
+
+def _pubchem_title(query: str, title: str, data) -> str:
+    """Cím: ha a keresett név a vegyület szinonimái között van, az; mellette a PubChem neve, ha más."""
+    clean = _RACEMIC_RE.sub("", str(title or "")).strip()
+    info = (((data or {}).get("InformationList") or {}).get("Information") or [{}])[0] or {}
+    wanted = query.casefold()
+    if not any(str(n).strip().casefold() == wanted for n in info.get("Synonym") or []):
+        return clean or query
+    shown = query[:1].upper() + query[1:]
+    return shown if not clean or clean.casefold() == wanted else f"{shown} – {clean}"
+
+
 def _pubchem_synonyms(data: dict) -> list[str]:
     """Olvasható szinonimák: a CAS-számok, azonosítók és a túl hosszú nevek kimaradnak."""
     info = ((data.get("InformationList") or {}).get("Information") or [{}])[0] or {}
     out: list[str] = []
     for name in info.get("Synonym") or []:
         n = str(name).strip()
-        if (not n or len(n) > 40 or _CAS_RE.fullmatch(n) or ":" in n
+        if (not n or len(n) > 40 or _CAS_RE.fullmatch(n) or ":" in n or _RACEMIC_RE.search(n)
                 or n.upper() == n and any(c.isdigit() for c in n)):
             continue
         if n.lower() not in (o.lower() for o in out):
@@ -2181,7 +2196,8 @@ async def biomed_pubchem(compound: str) -> str:
             else f"Nem találhatók a(z) '{name}' adatai a PubChem-ben."
     props = ((props_data.get("PropertyTable") or {}).get("Properties") or [{}])[0] or {}
 
-    lines = [f"## 🧪 PubChem: {props.get('Title') or name} (CID {cid})"]
+    title = _pubchem_title(name, props.get("Title"), syn_data if isinstance(syn_data, dict) else None)
+    lines = [f"## 🧪 PubChem: {title} (CID {cid})"]
     ident = []
     if props.get("MolecularFormula"):
         ident.append(f"**Képlet**: {props['MolecularFormula']}")
