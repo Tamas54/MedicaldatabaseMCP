@@ -29,8 +29,10 @@ _OSSZES: deque = deque()
 
 
 def _ip(request: Request) -> str:
-    xff = request.headers.get("x-forwarded-for", "")
-    return (xff.split(",")[0].strip() if xff else "") or (request.client.host if request.client else "?")
+    """A kliens IP-je a keret számára: az X-Forwarded-For UTOLSÓ eleme, amit a Railway proxyja ír hozzá. Az első
+    elemeket a kliens maga adhatja meg, azzal az IP-nkénti keret kijátszható volna (Zoli, #25)."""
+    xff = [x.strip() for x in request.headers.get("x-forwarded-for", "").split(",") if x.strip()]
+    return xff[-1] if xff else (request.client.host if request.client else "?")
 
 
 def _keret_rendben(ip: str, most: float | None = None) -> bool:
@@ -43,7 +45,7 @@ def _keret_rendben(ip: str, most: float | None = None) -> bool:
     _IP_NAPLO[ip].append(most)
     _OSSZES.append(most)
     if len(_IP_NAPLO) > 5000:           # régi IP-k takarítása
-        for k in [k for k, v in _IP_NAPLO.items() if not v]:
+        for k in [k for k, v in _IP_NAPLO.items() if not v or most - v[-1] > 60]:
             del _IP_NAPLO[k]
     return True
 
@@ -90,6 +92,18 @@ def og_meta(request: Request, lang: str) -> str:
             f'<meta name="twitter:card" content="summary_large_image">\n'
             f'<meta name="twitter:image" content="{o}/og-{lang}.png">\n'
             f'<link rel="icon" href="/favicon.svg" type="image/svg+xml">')
+
+
+def kezdolap(html: str, request: Request, lang: str) -> str:
+    """A kezdőlap kiegészítése (a server.py landing útvonala hívja): megosztási kép és favicon, a jelvénysor a közös
+    adatbázislistából, és a böngészős felület gombja."""
+    import re
+    html = html.replace('<meta property="og:type" content="website">',
+                        '<meta property="og:type" content="website">\n' + og_meta(request, lang), 1)
+    jelvenyek = "\n".join(f"    <span>{escape(nev)}</span>" for nev in ADATBAZISOK)
+    html = re.sub(r'<div class="badges">.*?</div>', lambda m: f'<div class="badges">\n{jelvenyek}\n  </div>', html,
+                  count=1, flags=re.S)
+    return html.replace('<div class="badges">', probald_gomb(lang) + '\n  <div class="badges">', 1)
 
 
 def probald_gomb(lang: str) -> str:
@@ -185,11 +199,13 @@ def bekot(mcp, ns: dict) -> None:
             body = await request.json()
         except Exception:
             return JSONResponse({"hiba": "a kérés törzse JSON legyen"}, status_code=400)
-        nev = str((body or {}).get("eszkoz") or "")
+        if not isinstance(body, dict):
+            return JSONResponse({"hiba": "a kérés törzse JSON-objektum legyen"}, status_code=400)
+        nev = str(body.get("eszkoz") or "")
         fv = tar.get(nev)
         if fv is None:
             return JSONResponse({"hiba": f"nincs ilyen eszköz: {nev[:60]}"}, status_code=404)
-        args, hiba = argumentumok(fv, (body or {}).get("args") or {})
+        args, hiba = argumentumok(fv, body.get("args") or {})
         if hiba:
             return JSONResponse({"hiba": hiba}, status_code=400)
         if not _keret_rendben(_ip(request)):

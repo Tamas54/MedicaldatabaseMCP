@@ -3,14 +3,7 @@ BioMedMCP — Biomedical Intelligence MCP Server
 ================================================
 Az "informált beteg asszisztens": diagnózis-segítő és felkészítés az orvosi beszélgetésre — adatokat és kontextust ad, a diagnózist az orvos állítja fel.
 
-Integrates:
-- ChEMBL (drug/compound search, mechanisms, alternatives)
-- Europe PMC (clinical literature search)
-- UniProt (protein info)
-- AlphaFold DB (predicted protein structures)
-- Open Targets (disease-target associations, drug evidence)
-- OpenFDA (drug labels, adverse events)
-- OGYÉI (Hungarian drug registry)
+Az adatforrások és az eszközök listája: README.md; a böngészős felület: webui.py.
 
 Author: Claus von Zahnrad & Kommandant Tamás
 """
@@ -205,6 +198,12 @@ def _http() -> httpx.AsyncClient:
     return _http_client
 
 
+def _strip_tags(text) -> str:
+    """HTML-címkék eltávolítása; a "p<0.05" típusú relációjelek megmaradnak."""
+    plain = re.sub(r"</?[A-Za-z][A-Za-z0-9]*(?:\s[^<>]*)?/?>", " ", html.unescape(str(text or "")))
+    return " ".join(plain.split())
+
+
 def _clamp(value, low: int, high: int) -> int:
     """A limit paramétert a [low, high] tartományba szorítja (hibás típusnál low)."""
     try:
@@ -266,7 +265,7 @@ async def biomed_search_drug(query: str, limit: int = 5) -> str:
         max_phase = mol.get("max_phase", "N/A")
         props = mol.get("molecule_properties") or {}
         mw = props.get("full_mwt", "N/A")
-        phase_emoji = {0: "🔬", 0.5: "🔬", 1: "⚗️", 2: "🧪", 3: "📋", 4: "✅"}.get(max_phase, "❓")
+        phase_emoji = {0: "🔬", 0.5: "🔬", 1: "⚗️", 2: "🧪", 3: "📋", 4: "✅"}.get(_max_phase(mol), "❓")
 
         lines.append(f"### {name} (`{cid}`)")
         lines.append(f"- **Típus**: {mol_type} | **Molekulatömeg**: {mw}")
@@ -287,7 +286,7 @@ async def biomed_drug_mechanisms(chembl_id: str) -> str:
     """Gyógyszer hatásmechanizmusának lekérdezése a ChEMBL-ből.
 
     Args:
-        chembl_id: ChEMBL azonosító (pl. 'CHEMBL25' az ibuprofen esetén)
+        chembl_id: ChEMBL azonosító (pl. 'CHEMBL521' = ibuprofen, 'CHEMBL25' = aspirin)
     """
     http = _http()
     try:
@@ -526,10 +525,11 @@ async def biomed_search_literature(query: str, limit: int = 10, only_open_access
     for i, r in enumerate(results, 1):
         is_oa = "🔓" if r.get("isOpenAccess") == "Y" else "🔒"
         cited = r.get("citedByCount", 0)
-        abstract = r.get("abstractText", "")
+        abstract = _strip_tags(r.get("abstractText"))
+        journal = r.get("journalTitle") or ((r.get("journalInfo") or {}).get("journal") or {}).get("title") or "N/A"
 
-        lines.append(f"### {i}. {r.get('title', 'N/A')} {is_oa}")
-        lines.append(f"**{r.get('authorString', 'N/A')}** — *{r.get('journalTitle', 'N/A')}* ({r.get('pubYear', 'N/A')})")
+        lines.append(f"### {i}. {_strip_tags(r.get('title')) or 'N/A'} {is_oa}")
+        lines.append(f"**{r.get('authorString', 'N/A')}** — *{journal}* ({r.get('pubYear', 'N/A')})")
         if cited:
             lines.append(f"📊 Idézve: {cited}x")
         if abstract:
@@ -596,7 +596,7 @@ async def biomed_disease_info(disease_name: str, limit: int = 10) -> str:
         lines.append(f"> {desc[:500]}{'...' if len(desc) > 500 else ''}\n")
     lines.append(f"### Célpontok ({assoc.get('count', 0)} összesen, {len(rows)} megjelenítve)\n")
 
-    dtype_labels = {"genetic_association": "🧬", "known_drug": "💊", "literature": "📚", "rna_expression": "🧪", "animal_model": "🐭"}
+    dtype_labels = {"genetic_association": "🧬", "clinical": "💊", "known_drug": "💊", "literature": "📚", "rna_expression": "🧪", "animal_model": "🐭"}
     for row in rows:
         tgt = row.get("target") or {}
         score = row.get("score") or 0
@@ -734,7 +734,8 @@ async def biomed_protein_info(query: str, organism: str = "human") -> str:
         else:
             org_map = {"human": "9606", "mouse": "10090", "rat": "10116", "dog": "9615", "cat": "9685"}
             tax = org_map.get(organism.lower(), "")
-            sq = f"({q})" + (f" AND (organism_id:{tax})" if tax else "")
+            org = re.sub(r'["()]', " ", str(organism or "")).strip()
+            sq = f"({q})" + (f" AND (organism_id:{tax})" if tax else f' AND (organism_name:"{org}")' if org else "")
             resp = await http.get(f"{UNIPROT_BASE}/uniprotkb/search", params={
                 "query": sq, "format": "json", "size": 3,
                 "fields": "accession,protein_name,gene_names,organism_name,length,cc_function,cc_subcellular_location,cc_disease,xref_alphafolddb",
@@ -1162,31 +1163,42 @@ async def biomed_drug_adverse_events(drug_name: str, limit: int = 10) -> str:
         limit: Max mellékhatások száma (1-25, default: 10)
     """
     http = _http()
+    search = f'patient.drug.medicinalproduct:"{_fda_term(drug_name)}"'
+    url = f"{OPENFDA_BASE}/drug/event.json"
+    none_found = f"Nincs mellékhatás-adat a(z) '{drug_name}' gyógyszerhez."
     try:
-        resp = await http.get(f"{OPENFDA_BASE}/drug/event.json", params={
-            "search": f'patient.drug.medicinalproduct:"{_fda_term(drug_name)}"',
-            "count": "patient.reaction.reactionmeddrapt.exact",
-            "limit": _clamp(limit, 1, 25),
-        })
+        resp = await http.get(url, params={"search": search, "count": "patient.reaction.reactionmeddrapt.exact",
+                                           "limit": _clamp(limit, 1, 25)})
+        if resp.status_code == 404:          # az openFDA így jelzi a nulla találatot
+            return none_found
         resp.raise_for_status()
-        data = resp.json()
+        results = resp.json().get("results") or []
     except Exception as e:
         return _err(e, "OpenFDA")
-
-    results = data.get("results", [])
     if not results:
-        return f"Nincs mellékhatás-adat a(z) '{drug_name}' gyógyszerhez."
+        return none_found
 
-    total = sum(r.get("count", 0) for r in results)
-    lines = [f"## ⚠️ Mellékhatások: '{drug_name}'", f"*FDA FAERS — {total:,} jelentés*\n"]
+    try:                                     # az arány alapja: a gyógyszert említő összes jelentés
+        resp = await http.get(url, params={"search": search, "limit": 1})
+        resp.raise_for_status()
+        total = int(resp.json()["meta"]["results"]["total"])
+    except Exception as e:
+        logger.warning("OpenFDA jelentésszám: %s", type(e).__name__)
+        total = 0
 
+    lines = [f"## ⚠️ Mellékhatások: '{drug_name}'",
+             f"*FDA FAERS — {total:,} jelentés említi a gyógyszert*\n" if total else "*FDA FAERS*\n"]
     for r in results:
         count = r.get("count", 0)
-        pct = count / total * 100 if total else 0
-        bar = "█" * int(pct / 5) + "░" * (20 - int(pct / 5))
-        lines.append(f"- **{r.get('term', 'N/A')}**: {count:,} (`{bar}` {pct:.1f}%)")
+        line = f"- **{r.get('term', 'N/A')}**: {count:,}"
+        if total:
+            pct = min(count / total * 100, 100.0)
+            filled = int(pct / 5)
+            line += f" (`{'█' * filled}{'░' * (20 - filled)}` a jelentések {pct:.1f}%-ában)"
+        lines.append(line)
 
-    lines.append("\n*Jelentett mellékhatások, nem feltétlenül ok-okozati.*")
+    lines.append("\n*Jelentett események, nem bizonyított ok-okozat, és nem az előfordulás gyakorisága a szedők "
+                 "között. Egy jelentés több eseményt is tartalmazhat.*")
     lines.append(MEDICAL_DISCLAIMER)
     return "\n".join(lines)
 
@@ -1321,6 +1333,17 @@ def _parent_id(molecule: dict) -> str:
     return str(((molecule or {}).get("molecule_hierarchy") or {}).get("parent_chembl_id") or "")
 
 
+def _chembl_pick(molecules: list, query: str) -> dict:
+    """A névvel pontosan egyező molekula (név, majd szinonima), ennek híján az első engedélyezett, végül az első."""
+    q = str(query).strip().casefold()
+    by_name = (m for m in molecules if str(m.get("pref_name") or "").casefold() == q)
+    by_synonym = (m for m in molecules
+                  if any(str(x.get("molecule_synonym") or "").casefold() == q for x in m.get("molecule_synonyms") or []))
+    return (next(by_name, None)
+            or max(by_synonym, key=_max_phase, default=None)
+            or next((m for m in molecules if _max_phase(m) >= 4), molecules[0]))
+
+
 async def _chembl_molecules(http, ids: list) -> dict:
     """Molekula-adatok kötegelve, azonosító szerint; hibánál üres dict (a hívó szűretlenre vált)."""
     ids = [i for i in dict.fromkeys(ids) if i]
@@ -1352,7 +1375,7 @@ async def biomed_find_alternatives(drug_name: str) -> str:
     http = _http()
 
     try:
-        resp = await http.get(f"{CHEMBL_BASE}/molecule/search.json", params={"q": drug_name, "limit": 1})
+        resp = await http.get(f"{CHEMBL_BASE}/molecule/search.json", params={"q": drug_name, "limit": 10})
         resp.raise_for_status()
         molecules = resp.json().get("molecules", [])
     except Exception as e:
@@ -1361,7 +1384,7 @@ async def biomed_find_alternatives(drug_name: str) -> str:
     if not molecules:
         return f"Nem található a(z) '{drug_name}' a ChEMBL-ben."
 
-    original = molecules[0]
+    original = _chembl_pick(molecules, drug_name)
     orig_id = original.get("molecule_chembl_id", "")
     orig_name = original.get("pref_name") or drug_name
 
@@ -1474,6 +1497,18 @@ async def biomed_find_alternatives(drug_name: str) -> str:
 # TOOL 9: biomed_drug_info — Open Targets
 # ═══════════════════════════════════════════════════════════════════════════════
 
+OT_STAGES = {  # Open Targets klinikai szakasz → (rang, jel, magyar név)
+    "APPROVAL": (7, "✅", "engedélyezett"), "PREAPPROVAL": (6, "📋", "engedélyezés alatt"),
+    "PHASE_3": (5, "📋", "III. fázis"), "PHASE_2_3": (4, "📋", "II/III. fázis"), "PHASE_2": (3, "🧪", "II. fázis"),
+    "PHASE_1_2": (2, "⚗️", "I/II. fázis"), "PHASE_1": (1, "⚗️", "I. fázis"),
+    "EARLY_PHASE_1": (0, "⚗️", "korai I. fázis"),
+}
+
+
+def _ot_stage(value) -> tuple:
+    return OT_STAGES.get(value, (-1, "❓", str(value or "ismeretlen").replace("_", " ").lower()))
+
+
 @mcp.tool()
 async def biomed_drug_info(drug_name: str) -> str:
     """Gyógyszer részletes információi az Open Targets-ből (indikációk, mechanizmus, visszavonás).
@@ -1483,28 +1518,20 @@ async def biomed_drug_info(drug_name: str) -> str:
     """
     http = _http()
 
-    try:
-        resp = await http.post(OPENTARGETS_GQL, json={
-            "query": """query($q:String!){search(queryString:$q,entityNames:["drug"],page:{index:0,size:3}){hits{id name description}}}""",
-            "variables": {"q": drug_name},
-        })
+    async def graphql(query: str, variables: dict) -> dict:
+        resp = await http.post(OPENTARGETS_GQL, json={"query": query, "variables": variables})
         resp.raise_for_status()
-        hits = resp.json().get("data", {}).get("search", {}).get("hits", [])
-    except Exception as e:
-        return _err(e, "Open Targets")
-
-    if not hits:
-        return f"Nincs találat a(z) '{drug_name}' gyógyszerre."
-
-    drug_id = hits[0]["id"]
+        return resp.json().get("data") or {}
 
     try:
-        resp = await http.post(OPENTARGETS_GQL, json={
-            "query": """query($id:String!){drug(chemblId:$id){id name description drugType maximumClinicalTrialPhase hasBeenWithdrawn withdrawnNotice{year reason countries}mechanismsOfAction{rows{mechanismOfAction actionType targets{id approvedSymbol approvedName}}}indications{count rows{disease{id name}maxPhaseForIndication}}}}""",
-            "variables": {"id": drug_id},
-        })
-        resp.raise_for_status()
-        d = resp.json().get("data", {}).get("drug")
+        hits = ((await graphql(
+            """query($q:String!){search(queryString:$q,entityNames:["drug"],page:{index:0,size:3}){hits{id name}}}""",
+            {"q": drug_name})).get("search") or {}).get("hits") or []
+        if not hits:
+            return f"Nincs találat a(z) '{drug_name}' gyógyszerre."
+        d = (await graphql(
+            """query($id:String!){drug(chemblId:$id){id name description drugType maximumClinicalStage drugWarnings{warningType year description toxicityClass}mechanismsOfAction{rows{mechanismOfAction actionType targets{approvedSymbol}}}indications{count rows{disease{name}maxClinicalStage}}}}""",
+            {"id": hits[0]["id"]})).get("drug")
     except Exception as e:
         return _err(e, "Open Targets")
 
@@ -1512,11 +1539,20 @@ async def biomed_drug_info(drug_name: str) -> str:
         return "Nem sikerült részletes adatokat lekérni."
 
     lines = [f"## 💊 {d.get('name') or drug_name}"]
-    lines.append(f"**ChEMBL**: `{d.get('id', '?')}` | **Típus**: {d.get('drugType', '?')} | **Fázis**: {d.get('maximumClinicalTrialPhase', '?')}")
+    lines.append(f"**ChEMBL**: `{d.get('id', '?')}` | **Típus**: {d.get('drugType', '?')} | "
+                 f"**Legmagasabb szakasz**: {_ot_stage(d.get('maximumClinicalStage'))[2]}")
 
-    if d.get("hasBeenWithdrawn"):
-        wn = d.get("withdrawnNotice") or {}
-        lines.append(f"⚠️ **VISSZAVONVA** ({wn.get('year', '?')}) — {wn.get('reason', 'N/A')}")
+    warnings = d.get("drugWarnings") or []
+    for kind, title in (("Withdrawn", "⚠️ **VISSZAVONVA** (egy vagy több országban)"),
+                        ("Black Box Warning", "⛔ **Kiemelt (black box) figyelmeztetés**")):
+        found = [w for w in warnings if w.get("warningType") == kind]
+        if not found:
+            continue
+        years = [w["year"] for w in found if w.get("year")]
+        classes = ", ".join(dict.fromkeys(w["toxicityClass"] for w in found if w.get("toxicityClass")))
+        reason = next((w["description"] for w in found if w.get("description")), "")
+        lines.append(title + (f", {min(years)}" if years else "") + (f" — {classes}" if classes else "")
+                     + (f": {reason}" if reason else ""))
 
     desc = d.get("description") or ""
     if desc:
@@ -1526,18 +1562,17 @@ async def biomed_drug_info(drug_name: str) -> str:
     if moa:
         lines.append("### Hatásmechanizmusok\n")
         for m in moa:
-            targets = ", ".join(f"{t.get('approvedSymbol', '?')}" for t in m.get("targets") or [])
+            targets = ", ".join(t.get("approvedSymbol", "?") for t in m.get("targets") or [])
             lines.append(f"- **{m.get('mechanismOfAction', '?')}** [{m.get('actionType', '')}] → {targets or 'N/A'}")
         lines.append("")
 
     ind_data = d.get("indications") or {}
-    indications = ind_data.get("rows") or []
+    indications = sorted(ind_data.get("rows") or [], key=lambda r: -_ot_stage(r.get("maxClinicalStage"))[0])
     if indications:
-        lines.append(f"### Indikációk ({ind_data.get('count', 0)})\n")
-        pe = {1: "⚗️", 2: "🧪", 3: "📋", 4: "✅"}
+        lines.append(f"### Indikációk ({ind_data.get('count', len(indications))}, az engedélyezettek elöl)\n")
         for ind in indications[:15]:
-            phase = ind.get("maxPhaseForIndication", "?")
-            lines.append(f"- {pe.get(phase, '❓')} **{(ind.get('disease') or {}).get('name', '?')}** (fázis {phase})")
+            _, icon, label = _ot_stage(ind.get("maxClinicalStage"))
+            lines.append(f"- {icon} **{(ind.get('disease') or {}).get('name', '?')}** ({label})")
         lines.append("")
 
     lines.append(MEDICAL_DISCLAIMER)
@@ -2085,12 +2120,8 @@ async def landing_page(request):
     else:
         accept = request.headers.get("accept-language", "")
         lang = "hu" if "hu" in accept.lower() else "en"
-    html = _build_landing(lang)
-    # megosztási kép, favicon és a böngészős felület gombja (webui.py)
-    html = html.replace('<meta property="og:type" content="website">',
-                        '<meta property="og:type" content="website">\n' + webui.og_meta(request, lang), 1)
-    html = html.replace('<div class="badges">', webui.probald_gomb(lang) + '\n  <div class="badges">', 1)
-    return HTMLResponse(html)
+    # megosztási kép, favicon, a jelvénysor a közös adatbázislistából és a böngészős felület gombja (webui.py)
+    return HTMLResponse(webui.kezdolap(_build_landing(lang), request, lang))
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -2382,6 +2413,15 @@ def _clinvar_query(query: str, significance: str):
     return term, match
 
 
+def _clinvar_is_reference(record: dict) -> bool:
+    """Referencia-alak ("c.1601=" vagy "c.[430C=;1075A=]"): a leírás egyik részében sincs eltérés.
+
+    A vegyes haplotípus ("c.[430C>T;1075A=]") és a néma csere ("c.4813T>C (p.Leu1605=)") nem referencia.
+    """
+    m = re.search(r":[cgmnr]\.(\[[^\]]*\]|[^\s(]+)", str(record.get("title") or ""))
+    return bool(m) and all(part.strip().endswith("=") for part in m.group(1).strip("[]").split(";"))
+
+
 def _clinvar_matches(record: dict, match) -> bool:
     kind, value = match
     variations = record.get("variation_set") or []
@@ -2437,11 +2477,20 @@ async def biomed_clinvar(query: str, significance: str = "all", limit: int = 5) 
         return _err(e, "ClinVar")
 
     total = found.get("count", len(ids))
+    hidden_reference = 0
     if match:
         exact = [uid for uid in ids if _clinvar_matches(records.get(uid) or {}, match)]
         if not exact:
             return (f"Nincs pontosan egyező ClinVar-bejegyzés erre: '{query}'. A hasonló, de más variánsokat "
                     "szándékosan nem mutatom. Próbálja génjellel együtt (pl. 'BRCA1 c.5266dup') vagy rsID-vel.")
+        # Ha van valódi eltérés, a referencia-alak bejegyzése félrevezető ("rs6025": a Leiden-variáns
+        # előtt jönne). Ha kifejezetten referencia-alakot kérdeztek ("c.1601="), marad.
+        if not (match[0] == "hgvs" and match[1].endswith("=")):
+            variants = [uid for uid in exact if not _clinvar_is_reference(records.get(uid) or {})]
+            if variants:
+                hidden_reference, exact = len(exact) - len(variants), variants
+        # A több eltérést összefogó (haplotípus) bejegyzések az egyszerű variánsok után jönnek.
+        exact.sort(key=lambda uid: "[" in str((records.get(uid) or {}).get("title") or ""))
         total, ids = len(exact), exact[:limit]
 
     lines = [f"## 🧬 ClinVar: '{query}'" + (" — patogén / valószínűleg patogén" if significance == "pathogenic" else ""),
@@ -2464,6 +2513,9 @@ async def biomed_clinvar(query: str, significance: str = "all", limit: int = 5) 
         lines.extend(f"**{label}**: {value}" for label, value in somatic if value)
         lines.append(f"🔗 [ClinVar {r.get('accession') or uid}](https://www.ncbi.nlm.nih.gov/clinvar/variation/{uid}/)\n")
 
+    if hidden_reference:
+        lines.append(f"*{hidden_reference} referencia-alak bejegyzés (nincs benne eltérés a referencia-szekvenciától) "
+                     "kimaradt.*\n")
     lines.append("*A csillagok az értékelés megalapozottságát jelzik (nem a veszélyességet). A 'bizonytalan "
                  "jelentőségű' (VUS) eredmény nem jelent betegséget. A saját genetikai leletet klinikai "
                  "genetikus vagy genetikai tanácsadó értékelje.*")
