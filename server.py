@@ -72,6 +72,14 @@ def _http() -> httpx.AsyncClient:
     return _http_client
 
 
+def _clamp(value, low: int, high: int) -> int:
+    """A limit paramétert a [low, high] tartományba szorítja (hibás típusnál low)."""
+    try:
+        return max(low, min(int(value), high))
+    except (TypeError, ValueError):
+        return low
+
+
 def _err(e: Exception, service: str) -> str:
     if isinstance(e, httpx.HTTPStatusError):
         code = e.response.status_code
@@ -82,7 +90,10 @@ def _err(e: Exception, service: str) -> str:
         return f"❌ {service}: API hiba ({code})"
     if isinstance(e, httpx.TimeoutException):
         return f"❌ {service}: Időtúllépés. Próbálja újra."
-    return f"❌ {service}: {type(e).__name__}: {e}"
+    # A részletes hibát csak naplózzuk: a kivétel szövege belső adatot
+    # (URL, útvonal, kapcsolati részlet) tartalmazhat, ezt nem adjuk a felhasználónak.
+    logger.exception("%s: váratlan hiba", service, exc_info=e)
+    return f"❌ {service}: Váratlan hiba történt. Próbálja újra később."
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -99,7 +110,7 @@ async def biomed_search_drug(query: str, limit: int = 5) -> str:
     """
     http = _http()
     try:
-        resp = await http.get(f"{CHEMBL_BASE}/molecule/search.json", params={"q": query, "limit": min(limit, 20)})
+        resp = await http.get(f"{CHEMBL_BASE}/molecule/search.json", params={"q": query, "limit": _clamp(limit, 1, 20)})
         resp.raise_for_status()
         data = resp.json()
     except Exception as e:
@@ -186,7 +197,7 @@ async def biomed_search_literature(query: str, limit: int = 10, only_open_access
 
     try:
         resp = await http.get(f"{EPMC_BASE}/search", params={
-            "query": q, "resultType": "core", "pageSize": min(limit, 25),
+            "query": q, "resultType": "core", "pageSize": _clamp(limit, 1, 25),
             "sort": "date" if sort == "DATE" else "", "format": "json",
         })
         resp.raise_for_status()
@@ -256,7 +267,7 @@ async def biomed_disease_info(disease_name: str, limit: int = 10) -> str:
     try:
         resp = await http.post(OPENTARGETS_GQL, json={
             "query": """query($id:String!,$n:Int!){disease(efoId:$id){id name description associatedTargets(page:{index:0,size:$n}){count rows{target{id approvedSymbol approvedName}score datatypeScores{id score}}}}}""",
-            "variables": {"id": disease_id, "n": min(limit, 25)},
+            "variables": {"id": disease_id, "n": _clamp(limit, 1, 25)},
         })
         resp.raise_for_status()
         dd = resp.json().get("data", {}).get("disease", {})
@@ -424,7 +435,7 @@ async def biomed_drug_adverse_events(drug_name: str, limit: int = 10) -> str:
         resp = await http.get(f"{OPENFDA_BASE}/drug/event.json", params={
             "search": f'patient.drug.medicinalproduct:"{drug_name}"',
             "count": "patient.reaction.reactionmeddrapt.exact",
-            "limit": min(limit, 25),
+            "limit": _clamp(limit, 1, 25),
         })
         resp.raise_for_status()
         data = resp.json()
@@ -649,7 +660,7 @@ async def biomed_ogyei_search(query: str, limit: int = 20) -> str:
     if total_text:
         lines.append(f"*{total_text}*\n")
 
-    for row in result_rows[:limit]:
+    for row in result_rows[:_clamp(limit, 1, 40)]:
         cells = row.find_all("div", class_="cell")
         if len(cells) < 5:
             continue
