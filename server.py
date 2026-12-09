@@ -41,6 +41,7 @@ OPENFDA_BASE = "https://api.fda.gov"
 OGYEI_BASE = "https://ogyei.gov.hu"
 HPO_BASE = "https://ontology.jax.org/api"
 PUBCHEM_BASE = "https://pubchem.ncbi.nlm.nih.gov/rest"
+ORPHADATA_BASE = "https://api.orphadata.com"
 CLINVAR_BASE = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
 
 # UniProt accession (https://www.uniprot.org/help/accession_numbers), nagybetűs alak
@@ -90,7 +91,7 @@ CACHE_MAX = 256                          # bejegyzések száma (LRU)
 # nincs benne: ott a CSRF-token és a munkamenet-süti miatt a válasz állapotfüggő.
 _CACHEABLE_PREFIXES = (
     CHEMBL_BASE, EPMC_BASE, UNIPROT_BASE, ALPHAFOLD_BASE, OPENTARGETS_GQL, OPENFDA_BASE,
-    PUBCHEM_BASE, CLINVAR_BASE,
+    PUBCHEM_BASE, ORPHADATA_BASE, CLINVAR_BASE,
 )
 
 
@@ -1881,10 +1882,10 @@ def _build_landing(lang: str) -> str:
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{'BioMedMCP — Adatokon alapuló diagnózis-segítő és felkészítés az orvosi beszélgetésre' if hu else 'BioMedMCP — Data-Backed Diagnostic Support and Doctor-Visit Preparation'}</title>
-<meta name="description" content="{'A chatbotod adatok nélkül találgat. A BioMedMCP 14 orvosi adatbázissal ruházza fel — diagnózis-segítő, felkészítés az orvosi beszélgetésre, tünetkereső, klinikai vizsgálatok, gyógyszertájékoztató, tudományos irodalom, egy kattintással.' if hu else 'Your chatbot is guessing without data. BioMedMCP equips it with 14 medical databases — diagnostic support, preparation for your doctor visit, symptom lookup, clinical trials, drug info, scientific literature, one click setup.'}">
+<meta name="description" content="{'A chatbotod adatok nélkül találgat. A BioMedMCP 15 orvosi adatbázissal ruházza fel — diagnózis-segítő, felkészítés az orvosi beszélgetésre, tünetkereső, klinikai vizsgálatok, gyógyszertájékoztató, tudományos irodalom, egy kattintással.' if hu else 'Your chatbot is guessing without data. BioMedMCP equips it with 15 medical databases — diagnostic support, preparation for your doctor visit, symptom lookup, clinical trials, drug info, scientific literature, one click setup.'}">
 <meta name="keywords" content="{'gyógyszer kereső, mellékhatások, hatóanyag, orvosi adatbázis, MCP szerver, ChatGPT orvosi, Claude orvosi, informált beteg, OGYÉI, ChEMBL, PubMed' if hu else 'drug search, side effects, active ingredients, medical database, MCP server, ChatGPT medical, Claude medical, informed patient, ChEMBL, PubMed, OpenFDA'}">
 <meta property="og:title" content="BioMedMCP — {'Felkészült páciens asszisztens' if hu else 'Informed Patient Assistant'}">
-<meta property="og:description" content="{'14 orvosi adatbázis a chatbotodban. Diagnózis-segítő és felkészítés az orvosi beszélgetésre, nem találgatás.' if hu else '14 medical databases in your chatbot. Diagnostic support and doctor-visit preparation, not guesswork.'}">
+<meta property="og:description" content="{'15 orvosi adatbázis a chatbotodban. Diagnózis-segítő és felkészítés az orvosi beszélgetésre, nem találgatás.' if hu else '15 medical databases in your chatbot. Diagnostic support and doctor-visit preparation, not guesswork.'}">
 <meta property="og:type" content="website">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1959,7 +1960,7 @@ def _build_landing(lang: str) -> str:
 <div class="hero">
   <h1>BioMedMCP</h1>
   <p class="tagline">{'Adatokon alapuló válaszok a tüneteire. Segít megérteni, mi történhet — kizárni, ami valószínűtlen — és felkészülten menni orvoshoz.' if hu else 'Data-driven answers to your symptoms. Understand what may be happening — rule out what is unlikely — and see your doctor prepared.'}</p>
-  <p class="sub">{'Ha egészségügyi kérdésünk van, egyre gyakrabban fordulunk chatbotokhoz. De a chatbot önmagában — adatok nélkül — találgat. A BioMedMCP 14 orvosi adatbázissal és a legfrissebb kutatásokkal ruházza fel a Claude-ot vagy ChatGPT-t: a chatbot így már képes adatokon alapuló diagnózis-kezdeményt adni, a tüneteket valódi klinikai evidenciával összevetni, kizárni a valószínűtlen eseteket, és segíteni Önt felkészülten, a helyes kérdésekkel menni orvoshoz.' if hu else 'When health questions arise, we increasingly turn to AI chatbots. But chatbots alone — without data — are just guessing. BioMedMCP equips Claude or ChatGPT with 14 biomedical databases and the latest research: your chatbot can now provide data-backed diagnostic leads, match symptoms against real clinical evidence, rule out unlikely conditions, and help you walk into your appointment prepared with the right questions.'}</p>
+  <p class="sub">{'Ha egészségügyi kérdésünk van, egyre gyakrabban fordulunk chatbotokhoz. De a chatbot önmagában — adatok nélkül — találgat. A BioMedMCP 15 orvosi adatbázissal és a legfrissebb kutatásokkal ruházza fel a Claude-ot vagy ChatGPT-t: a chatbot így már képes adatokon alapuló diagnózis-kezdeményt adni, a tüneteket valódi klinikai evidenciával összevetni, kizárni a valószínűtlen eseteket, és segíteni Önt felkészülten, a helyes kérdésekkel menni orvoshoz.' if hu else 'When health questions arise, we increasingly turn to AI chatbots. But chatbots alone — without data — are just guessing. BioMedMCP equips Claude or ChatGPT with 15 biomedical databases and the latest research: your chatbot can now provide data-backed diagnostic leads, match symptoms against real clinical evidence, rule out unlikely conditions, and help you walk into your appointment prepared with the right questions.'}</p>
   <div class="badges">
     <span>ChEMBL</span>
     <span>Europe PMC</span>
@@ -2022,7 +2023,7 @@ def _build_landing(lang: str) -> str:
 </div>
 
 <div class="tools">
-  <h2>{'Elérhető eszközök (20)' if hu else 'Available tools (20)'}</h2>
+  <h2>{'Elérhető eszközök (21)' if hu else 'Available tools (21)'}</h2>
   <p class="tools-intro">{'Gyógyszerek, hatóanyagok, mellékhatások, fehérjék, betegségek, tudományos cikkek — minden elérhető egyetlen AI-felületen.' if hu else 'Drugs, compounds, side effects, proteins, diseases, scientific papers — all accessible through a single AI interface.'}</p>
   <table>
     <tr><th>{'Eszköz' if hu else 'Tool'}</th><th>{'Leírás' if hu else 'Description'}</th></tr>
@@ -2046,6 +2047,7 @@ def _build_landing(lang: str) -> str:
     <tr><td>biomed_clinvar</td><td>{'Genetikai variánsok besorolása (ClinVar)' if hu else 'Genetic variant classification (ClinVar)'}</td></tr>
     <tr><td colspan="2" class="cat">{'📚 Irodalom & betegség' if hu else '📚 Literature & disease'}</td></tr>
     <tr><td>biomed_symptom_search</td><td>{'Tünetek alapján betegségek (HPO, főként ritka betegségek)' if hu else 'Diseases by symptoms (HPO, mainly rare diseases)'}</td></tr>
+    <tr><td>biomed_rare_disease</td><td>{'Ritka betegségek adatlapja (Orphanet)' if hu else 'Rare disease details (Orphanet)'}</td></tr>
     <tr><td>biomed_search_literature</td><td>{'30M+ tudományos cikk (Europe PMC)' if hu else '30M+ scientific papers (Europe PMC)'}</td></tr>
     <tr><td>biomed_clinical_trials</td><td>{'Klinikai vizsgálatok (ClinicalTrials.gov)' if hu else 'Clinical trials (ClinicalTrials.gov)'}</td></tr>
     <tr><td>biomed_disease_info</td><td>{'Betegség-célpont asszociációk' if hu else 'Disease-target associations'}</td></tr>
@@ -2459,6 +2461,160 @@ async def biomed_clinvar(query: str, significance: str = "all", limit: int = 5) 
                  "jelentőségű' (VUS) eredmény nem jelent betegséget. A saját genetikai leletet klinikai "
                  "genetikus vagy genetikai tanácsadó értékelje.*")
     lines.append("*Forrás: NCBI ClinVar (NIH/NLM, közkincs adat).*")
+    lines.append(MEDICAL_DISCLAIMER)
+    return "\n".join(lines)
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# TOOL 21: biomed_rare_disease — Orphadata (Orphanet, ritka betegségek)
+# ═══════════════════════════════════════════════════════════════════════════════
+
+ORPHA_LIST_TTL = 86400.0
+ORPHA_MAX_CANDIDATES = 15
+ORPHA_MAX_SYMPTOMS = 20
+ORPHA_QUERY_MAX = 120
+_orpha_list: tuple[float, list] | None = None
+_orpha_lock = asyncio.Lock()
+
+
+async def _orpha_names(http) -> list:
+    """Az összes (kód, név) pár, 24 órás gyorsítótárral; frissítési hibánál a régi lista marad."""
+    global _orpha_list
+    async with _orpha_lock:
+        if _orpha_list and _now() - _orpha_list[0] < ORPHA_LIST_TTL:
+            return _orpha_list[1]
+        try:
+            resp = await http.get(f"{ORPHADATA_BASE}/rd-cross-referencing/orphacodes", params={"lang": "en"})
+            resp.raise_for_status()
+            results = (resp.json().get("data") or {}).get("results") or []
+            names = [(int(r["ORPHAcode"]), str(r["Preferred term"])) for r in results
+                     if r.get("ORPHAcode") and r.get("Preferred term")]
+            if not names:
+                raise ValueError("üres Orphanet-névlista")
+        except Exception:
+            if _orpha_list:
+                return _orpha_list[1]
+            raise
+        _orpha_list = (_now(), names)
+        return names
+
+
+def _orpha_find(names: list, query: str) -> list:
+    """Pontos névegyezés, ha van; különben a minden keresett szót tartalmazó nevek (rövidebb elöl)."""
+    q = query.casefold()
+    exact = [n for n in names if n[1].casefold() == q]
+    if exact:
+        return exact
+    words = q.split()
+    return sorted((n for n in names if all(w in n[1].casefold() for w in words)), key=lambda n: (len(n[1]), n[1]))
+
+
+def _orpha_prevalence(rows: list) -> list[str]:
+    """Ellenőrzött előfordulási adatok, Európa és világ elöl."""
+    order = {"Europe": 0, "Worldwide": 1}
+    good = [r for r in rows if r.get("PrevalenceValidationStatus") == "Validated"
+            and r.get("PrevalenceClass") and r.get("PrevalenceClass") != "Unknown"]
+    good.sort(key=lambda r: order.get(r.get("PrevalenceGeographic"), 2))
+    return list(dict.fromkeys(
+        f"{r.get('PrevalenceGeographic') or '?'}: {r['PrevalenceClass']} ({r.get('PrevalenceType') or '?'})"
+        for r in good))[:4]
+
+
+@mcp.tool()
+async def biomed_rare_disease(query: str) -> str:
+    """Ritka betegség adatai az Orphanet (Orphadata) alapján.
+
+    Meghatározás, öröklődés, kezdeti életkor, előfordulás, jellemző tünetek (HPO) és kódok
+    (ORPHA, BNO-10/ICD-10, ICD-11, OMIM). A keresés a betegség angol nevével vagy ORPHA-kóddal
+    működik. Nem diagnosztikai eszköz.
+
+    Args:
+        query: A betegség angol neve (pl. 'Marfan syndrome') vagy ORPHA-kód (pl. 'ORPHA:558', '558')
+    """
+    q = " ".join(str(query or "").split())
+    if len(q) < 2 and not q.isdigit():
+        return "❌ Orphanet: Adjon meg egy angol betegségnevet vagy ORPHA-kódot (pl. 'Marfan syndrome', '558')."
+    if len(q) > ORPHA_QUERY_MAX:
+        return f"❌ Orphanet: A keresés túl hosszú (legfeljebb {ORPHA_QUERY_MAX} karakter)."
+
+    http = _http()
+    m = re.fullmatch(r"(?:ORPHA\s*:?\s*)?(\d{1,7})", q, re.I)
+    if m:
+        code = int(m.group(1))
+    else:
+        try:
+            found = _orpha_find(await _orpha_names(http), q)
+        except Exception as e:
+            return _err(e, "Orphanet")
+        if not found:
+            return (f"Nincs Orphanet-találat erre: '{q}'. A keresés az angol hivatalos névvel működik "
+                    "(tünetek alapján: biomed_symptom_search).")
+        if len(found) > 1:
+            lines = [f"## 🧩 Orphanet: több betegség illik erre: '{q}' ({len(found)})",
+                     "Adja meg az ORPHA-kódot a részletekhez:\n"]
+            lines.extend(f"- **{name}** — ORPHA:{c}" for c, name in found[:ORPHA_MAX_CANDIDATES])
+            if len(found) > ORPHA_MAX_CANDIDATES:
+                lines.append(f"- … és még {len(found) - ORPHA_MAX_CANDIDATES}")
+            return "\n".join(lines)
+        code = found[0][0]
+
+    async def fetch(dataset: str):
+        r = await http.get(f"{ORPHADATA_BASE}/{dataset}/orphacodes/{code}", params={"lang": "en"})
+        if r.status_code == 404:
+            return {}
+        r.raise_for_status()
+        return (r.json().get("data") or {}).get("results") or {}
+
+    results = await asyncio.gather(
+        fetch("rd-cross-referencing"), fetch("rd-natural_history"), fetch("rd-epidemiology"),
+        fetch("rd-phenotypes"), return_exceptions=True)
+    base, history, epi, pheno = results
+    if isinstance(base, Exception):
+        return _err(base, "Orphanet")
+    if not base:
+        return f"Nincs ilyen ORPHA-kód: {code}."
+    failed = any(isinstance(x, Exception) for x in (history, epi, pheno))
+    history, epi, pheno = ({} if isinstance(x, Exception) else x for x in (history, epi, pheno))
+
+    lines = [f"## 🧩 {base.get('Preferred term') or code} (ORPHA:{code})"]
+    synonyms = base.get("Synonym") or []
+    if synonyms:
+        lines.append("**Más nevek**: " + ", ".join(str(x) for x in synonyms[:6]))
+    definition = next((i.get("Definition") for i in base.get("SummaryInformation") or [] if i.get("Definition")), "")
+    if definition:
+        lines.append(f"\n{definition}\n")
+    if history.get("TypeOfInheritance"):
+        lines.append("**Öröklődés**: " + ", ".join(history["TypeOfInheritance"]))
+    if history.get("AverageAgeOfOnset"):
+        lines.append("**Kezdet**: " + ", ".join(history["AverageAgeOfOnset"]))
+    prevalence = _orpha_prevalence(epi.get("Prevalence") or [])
+    if prevalence:
+        lines.append("**Előfordulás (ellenőrzött adatok)**: " + "; ".join(prevalence))
+    codes: dict = {}
+    for ref in base.get("ExternalReference") or []:
+        if ref.get("Source") in ("ICD-10", "ICD-11", "OMIM") and ref.get("Reference"):
+            codes.setdefault(ref["Source"], []).append(str(ref["Reference"]))
+    if codes:
+        lines.append("**Kódok**: " + " | ".join(f"{k}: {', '.join(v[:4])}" for k, v in codes.items()))
+
+    assoc = (pheno.get("Disorder") or {}).get("HPODisorderAssociation") or []
+    symptoms = []
+    for freq, label in (("Obligate", "mindig"), ("Very frequent", "nagyon gyakori"), ("Frequent", "gyakori")):
+        symptoms += [f"- {(a.get('HPO') or {}).get('HPOTerm')} ({label}; {(a.get('HPO') or {}).get('HPOId')})"
+                     for a in assoc if str(a.get("HPOFrequency") or "").startswith(freq)
+                     and (a.get("HPO") or {}).get("HPOTerm")]
+    if symptoms:
+        lines.append(f"\n### Jellemző tünetek (gyakori: {len(symptoms)}, megjelenítve: {min(len(symptoms), ORPHA_MAX_SYMPTOMS)})\n")
+        lines.extend(symptoms[:ORPHA_MAX_SYMPTOMS])
+    if failed:
+        lines.append("\n⚠️ Az adatok egy részét most nem sikerült lekérni.")
+
+    if base.get("OrphanetURL"):
+        lines.append(f"\n🔗 [Orphanet-oldal]({base['OrphanetURL']})")
+    version = str(base.get("Date") or "")[:10]
+    lines.append(f"*Forrás: Orphadata Science: Free access data from Orphanet. © INSERM 1999 (CC BY 4.0), "
+                 f"adatverzió: {version or 'N/A'}. Az eszköz Orphanet-adatot használ; az MI-asszisztens "
+                 "válasza ettől eltérhet.*")
     lines.append(MEDICAL_DISCLAIMER)
     return "\n".join(lines)
 
