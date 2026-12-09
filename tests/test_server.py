@@ -125,3 +125,154 @@ async def test_ogyei_details_ervenyes_item_id():
         return_value=httpx.Response(200, text='<h3 class="gy-content__title">Algoflex</h3>'))
     out = await server.biomed_ogyei_details(" 19165 ")
     assert route.called and "Algoflex" in out
+
+
+# ─── Újrapróbálkozás ─────────────────────────────────────────────────────────
+
+CHEMBL_URL = f"{server.CHEMBL_BASE}/molecule/search.json"
+JO = {"molecules": [{"pref_name": "IBUPROFEN", "molecule_chembl_id": "CHEMBL521"}]}
+
+
+@pytest.fixture
+def nincs_varakozas(monkeypatch):
+    varakozasok = []
+
+    async def alvas(masodperc):
+        varakozasok.append(masodperc)
+
+    monkeypatch.setattr(server.asyncio, "sleep", alvas)
+    return varakozasok
+
+
+@respx.mock
+async def test_ujraprobalkozas_atmeneti_503_utan(nincs_varakozas):
+    route = respx.get(CHEMBL_URL).mock(side_effect=[
+        httpx.Response(503), httpx.Response(200, json=JO)])
+    out = await server.biomed_search_drug("ibuprofen")
+    assert "CHEMBL521" in out
+    assert route.call_count == 2 and len(nincs_varakozas) == 1
+
+
+@respx.mock
+async def test_ujraprobalkozas_kapcsolati_hiba_utan(nincs_varakozas):
+    route = respx.get(CHEMBL_URL).mock(side_effect=[
+        httpx.ConnectError("c"), httpx.RemoteProtocolError("p"), httpx.Response(200, json=JO)])
+    assert "CHEMBL521" in await server.biomed_search_drug("ibuprofen")
+    assert route.call_count == 3
+
+
+@respx.mock
+async def test_ujraprobalkozas_korlatos(nincs_varakozas):
+    route = respx.get(CHEMBL_URL).mock(return_value=httpx.Response(503))
+    out = await server.biomed_search_drug("ibuprofen")
+    assert route.call_count == server.RETRY_ATTEMPTS
+    assert "API hiba (503)" in out
+
+
+@respx.mock
+async def test_idotullepes_nem_probalkozik_ujra(nincs_varakozas):
+    route = respx.get(CHEMBL_URL).mock(side_effect=httpx.ReadTimeout("t"))
+    out = await server.biomed_search_drug("ibuprofen")
+    assert route.call_count == 1 and not nincs_varakozas
+    assert "Időtúllépés" in out
+
+
+@respx.mock
+async def test_tartos_kapcsolati_hiba_vegul_hibauzenet(nincs_varakozas):
+    route = respx.get(CHEMBL_URL).mock(side_effect=httpx.ConnectError("c"))
+    out = await server.biomed_search_drug("ibuprofen")
+    assert route.call_count == server.RETRY_ATTEMPTS
+    assert out.startswith("❌")
+
+
+@respx.mock
+async def test_404_nem_probalkozik_ujra(nincs_varakozas):
+    route = respx.get(CHEMBL_URL).mock(return_value=httpx.Response(404))
+    out = await server.biomed_search_drug("ibuprofen")
+    assert route.call_count == 1 and "Nem található" in out and not nincs_varakozas
+
+
+@respx.mock
+async def test_retry_after_fejlec_tiszteletben(nincs_varakozas):
+    respx.get(CHEMBL_URL).mock(side_effect=[
+        httpx.Response(429, headers={"Retry-After": "3"}), httpx.Response(200, json=JO)])
+    await server.biomed_search_drug("ibuprofen")
+    assert nincs_varakozas == [3.0]
+
+
+@respx.mock
+async def test_nem_olvaso_kerest_nem_probal_ujra(nincs_varakozas):
+    route = respx.post("https://example.org/iras").mock(return_value=httpx.Response(503))
+    resp = await server._http().post("https://example.org/iras", json={})
+    assert resp.status_code == 503 and route.call_count == 1
+
+
+# ─── Gyorsítótár ─────────────────────────────────────────────────────────────
+
+@respx.mock
+async def test_gyorsitotar_azonos_kereset_egyszer_kuld():
+    route = respx.get(CHEMBL_URL).mock(return_value=httpx.Response(200, json=JO))
+    await server.biomed_search_drug("ibuprofen")
+    await server.biomed_search_drug("ibuprofen")
+    assert route.call_count == 1
+
+
+@respx.mock
+async def test_gyorsitotar_kulonbozo_parameter_kulon_bejegyzes():
+    route = respx.get(CHEMBL_URL).mock(return_value=httpx.Response(200, json=JO))
+    await server.biomed_search_drug("ibuprofen")
+    await server.biomed_search_drug("paracetamol")
+    assert route.call_count == 2
+
+
+@respx.mock
+async def test_gyorsitotar_lejar(monkeypatch):
+    ido = [1000.0]
+    monkeypatch.setattr(server, "_now", lambda: ido[0])
+    route = respx.get(CHEMBL_URL).mock(return_value=httpx.Response(200, json=JO))
+    await server.biomed_search_drug("ibuprofen")
+    ido[0] += server.CACHE_TTL + 1
+    await server.biomed_search_drug("ibuprofen")
+    assert route.call_count == 2
+
+
+@respx.mock
+async def test_hibas_valaszt_nem_tarol(nincs_varakozas):
+    route = respx.get(CHEMBL_URL).mock(side_effect=[
+        httpx.Response(404), httpx.Response(200, json=JO)])
+    await server.biomed_search_drug("ibuprofen")
+    assert "CHEMBL521" in await server.biomed_search_drug("ibuprofen")
+    assert route.call_count == 2
+
+
+@respx.mock
+async def test_ogyei_nincs_gyorsitotarban():
+    oldal = respx.get(f"{server.OGYEI_BASE}/gyogyszeradatbazis/").mock(
+        return_value=httpx.Response(200, text=OGYEI_OLDAL))
+    respx.get(f"{server.OGYEI_BASE}/index.php").mock(
+        return_value=httpx.Response(200, text=_ogyei_sor(1)))
+    await server.biomed_ogyei_search("x")
+    await server.biomed_ogyei_search("x")
+    assert oldal.call_count == 2  # minden keresés friss CSRF-tokent kér
+
+
+@respx.mock
+async def test_graphql_hibavalaszt_nem_tarol():
+    route = respx.post(server.OPENTARGETS_GQL).mock(side_effect=[
+        httpx.Response(200, json={"errors": [{"message": "boom"}]}),
+        httpx.Response(200, json={"data": {"search": {"hits": []}}})])
+    kliens = server._http()
+    await kliens.post(server.OPENTARGETS_GQL, json={"query": "q"})
+    await kliens.post(server.OPENTARGETS_GQL, json={"query": "q"})
+    assert route.call_count == 2  # az első (hibás) nem került tárolásra
+    await kliens.post(server.OPENTARGETS_GQL, json={"query": "q"})
+    assert route.call_count == 2  # a második (jó) már igen
+
+
+@respx.mock
+async def test_gyorsitotar_merete_korlatos(monkeypatch):
+    monkeypatch.setattr(server, "CACHE_MAX", 3)
+    respx.get(CHEMBL_URL).mock(return_value=httpx.Response(200, json=JO))
+    for i in range(10):
+        await server.biomed_search_drug(f"gyogyszer{i}")
+    assert len(server._http()._cache) == 3

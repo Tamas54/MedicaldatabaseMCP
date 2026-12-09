@@ -68,6 +68,14 @@ python server.py
 # → http://localhost:8001/mcp
 ```
 
+### Dependencies
+`requirements.txt` holds exact, tested versions (generated). To change or update them, edit `requirements.in` / `requirements-dev.in` and recompile:
+```bash
+uv pip compile requirements.in -o requirements.txt --python-version 3.12 --no-header
+uv pip compile requirements-dev.in -o requirements-dev.txt --python-version 3.12 --no-header
+```
+Tests: `pip install -r requirements-dev.txt && pytest -q`.
+
 ## Example Usage
 
 **"My doctor prescribed omeprazole. What is it? Are there alternatives?"**

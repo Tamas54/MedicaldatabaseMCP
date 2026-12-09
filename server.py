@@ -18,7 +18,10 @@ Author: Claus von Zahnrad & Kommandant Tamás
 import os
 import re
 import json
+import time
+import asyncio
 import logging
+from collections import OrderedDict
 import httpx
 from bs4 import BeautifulSoup
 from mcp.server.fastmcp import FastMCP
@@ -60,6 +63,117 @@ mcp = FastMCP(
     port=int(os.environ.get("PORT", "8001")),
 )
 
+
+# ─── Újrapróbálkozás és gyorsítótár ──────────────────────────────────────────
+
+RETRY_ATTEMPTS = 3                       # összes próbálkozás (az első is beleszámít)
+RETRY_STATUSES = {429, 502, 503, 504}    # átmeneti hibák, érdemes újrapróbálni
+RETRY_BACKOFF = 0.5                      # másodperc; minden újabb próbánál duplázódik
+RETRY_AFTER_MAX = 5.0                    # a Retry-After fejlécet ennyire vágjuk
+CACHE_TTL = 600.0                        # másodperc
+CACHE_MAX = 256                          # bejegyzések száma (LRU)
+
+# A gyorsítótár csak a nyilvános, állapotmentes API-kat érinti. Az OGYÉI
+# nincs benne: ott a CSRF-token és a munkamenet-süti miatt a válasz állapotfüggő.
+_CACHEABLE_PREFIXES = (
+    CHEMBL_BASE, EPMC_BASE, UNIPROT_BASE, ALPHAFOLD_BASE, OPENTARGETS_GQL, OPENFDA_BASE,
+)
+
+
+def _now() -> float:
+    return time.monotonic()
+
+
+class _ResilientClient(httpx.AsyncClient):
+    """httpx-kliens átmeneti hibák újrapróbálásával és rövid életű gyorsítótárral.
+
+    Csak olvasó kérésekre érvényes: minden GET, valamint az Open Targets
+    GraphQL-végpontra küldött POST (ez is csak lekérdez).
+    """
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._cache: "OrderedDict[str, tuple[float, httpx.Response]]" = OrderedDict()
+
+    @staticmethod
+    def _read_only(method: str, url: str) -> bool:
+        return method.upper() == "GET" or url.startswith(OPENTARGETS_GQL)
+
+    @staticmethod
+    def _cache_key(method: str, url: str, kwargs: dict) -> str | None:
+        if not url.startswith(_CACHEABLE_PREFIXES) or kwargs.get("cookies"):
+            return None
+        return json.dumps(
+            [method.upper(), url, kwargs.get("params"), kwargs.get("json")],
+            sort_keys=True, default=str,
+        )
+
+    def _cache_get(self, key: str | None):
+        if key is None:
+            return None
+        hit = self._cache.get(key)
+        if hit is None:
+            return None
+        stored_at, resp = hit
+        if _now() - stored_at > CACHE_TTL:
+            del self._cache[key]
+            return None
+        self._cache.move_to_end(key)
+        return resp
+
+    def _cache_put(self, key: str | None, url: str, resp: httpx.Response) -> None:
+        if key is None or resp.status_code != 200:
+            return
+        # A GraphQL a hibát is 200-zal adja vissza: ezt nem tároljuk.
+        if url.startswith(OPENTARGETS_GQL) and b'"errors"' in resp.content:
+            return
+        self._cache[key] = (_now(), resp)
+        self._cache.move_to_end(key)
+        while len(self._cache) > CACHE_MAX:
+            self._cache.popitem(last=False)
+
+    @staticmethod
+    def _delay(attempt: int, resp: httpx.Response | None) -> float:
+        delay = RETRY_BACKOFF * (2 ** attempt)
+        if resp is not None:
+            try:
+                delay = max(delay, float(resp.headers.get("Retry-After", 0)))
+            except ValueError:
+                pass
+        return min(delay, RETRY_AFTER_MAX)
+
+    async def request(self, method, url, **kwargs):
+        url_str = str(url)
+        if not self._read_only(method, url_str):
+            return await super().request(method, url, **kwargs)
+
+        key = self._cache_key(method, url_str, kwargs)
+        cached = self._cache_get(key)
+        if cached is not None:
+            return cached
+
+        for attempt in range(RETRY_ATTEMPTS):
+            last = attempt == RETRY_ATTEMPTS - 1
+            try:
+                resp = await super().request(method, url, **kwargs)
+            except httpx.TimeoutException:
+                # Időtúllépést nem próbálunk újra: egy 30 s-os várakozás háromszorozása
+                # (kb. 90 s) sok MCP-kliens saját időkeretét meghaladná.
+                raise
+            except httpx.TransportError as e:
+                if last:
+                    raise
+                logger.warning("%s: %s, újrapróbálás (%d)", url_str, type(e).__name__, attempt + 1)
+                await asyncio.sleep(self._delay(attempt, None))
+                continue
+            if resp.status_code in RETRY_STATUSES and not last:
+                logger.warning("%s: HTTP %d, újrapróbálás (%d)", url_str, resp.status_code, attempt + 1)
+                await asyncio.sleep(self._delay(attempt, resp))
+                continue
+            self._cache_put(key, url_str, resp)
+            return resp
+
+
 # Shared HTTP client (module-level, reused across requests)
 _http_client = None
 
@@ -67,7 +181,7 @@ _http_client = None
 def _http() -> httpx.AsyncClient:
     global _http_client
     if _http_client is None or _http_client.is_closed:
-        _http_client = httpx.AsyncClient(
+        _http_client = _ResilientClient(
             timeout=REQUEST_TIMEOUT,
             headers={"User-Agent": USER_AGENT},
             follow_redirects=True,
