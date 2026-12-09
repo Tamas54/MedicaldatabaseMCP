@@ -34,6 +34,11 @@ OPENTARGETS_GQL = "https://api.platform.opentargets.org/api/v4/graphql"
 OPENFDA_BASE = "https://api.fda.gov"
 OGYEI_BASE = "https://ogyei.gov.hu"
 
+# UniProt accession (https://www.uniprot.org/help/accession_numbers), nagybetűs alak
+UNIPROT_ACC_RE = re.compile(
+    r"[OPQ][0-9][A-Z0-9]{3}[0-9]|[A-NR-Z][0-9]([A-Z][A-Z0-9]{2}[0-9]){1,2}"
+)
+
 REQUEST_TIMEOUT = 30.0
 USER_AGENT = "BioMedMCP/0.1 (Informed Patient Assistant)"
 
@@ -78,6 +83,11 @@ def _clamp(value, low: int, high: int) -> int:
         return max(low, min(int(value), high))
     except (TypeError, ValueError):
         return low
+
+
+def _fda_term(name: str) -> str:
+    """Az OpenFDA idézett kifejezésébe szánt névből eltávolítja az idézőjelet és a backslasht."""
+    return re.sub(r'["\\]', " ", str(name)).strip()
 
 
 def _err(e: Exception, service: str) -> str:
@@ -196,10 +206,10 @@ async def biomed_search_literature(query: str, limit: int = 10, only_open_access
         q += " AND OPEN_ACCESS:y"
 
     try:
-        resp = await http.get(f"{EPMC_BASE}/search", params={
-            "query": q, "resultType": "core", "pageSize": _clamp(limit, 1, 25),
-            "sort": "date" if sort == "DATE" else "", "format": "json",
-        })
+        params = {"query": q, "resultType": "core", "pageSize": _clamp(limit, 1, 25), "format": "json"}
+        if str(sort).upper() == "DATE":
+            params["sort"] = "P_PDATE_D desc"
+        resp = await http.get(f"{EPMC_BASE}/search", params=params)
         resp.raise_for_status()
         data = resp.json()
     except Exception as e:
@@ -275,12 +285,12 @@ async def biomed_disease_info(disease_name: str, limit: int = 10) -> str:
         return _err(e, "Open Targets")
 
     if not dd:
-        return f"Nem sikerült adatokat lekérni."
+        return "Nem sikerült adatokat lekérni."
 
-    assoc = dd.get("associatedTargets", {})
-    rows = assoc.get("rows", [])
+    assoc = dd.get("associatedTargets") or {}
+    rows = assoc.get("rows") or []
 
-    lines = [f"## 🏥 {dd.get('name', disease_name)}", f"**EFO ID**: `{disease_id}`\n"]
+    lines = [f"## 🏥 {dd.get('name') or disease_name}", f"**EFO ID**: `{disease_id}`\n"]
     desc = dd.get("description") or ""
     if desc:
         lines.append(f"> {desc[:500]}{'...' if len(desc) > 500 else ''}\n")
@@ -288,10 +298,10 @@ async def biomed_disease_info(disease_name: str, limit: int = 10) -> str:
 
     dtype_labels = {"genetic_association": "🧬", "known_drug": "💊", "literature": "📚", "rna_expression": "🧪", "animal_model": "🐭"}
     for row in rows:
-        tgt = row.get("target", {})
-        score = row.get("score", 0)
+        tgt = row.get("target") or {}
+        score = row.get("score") or 0
         bar = "█" * int(score * 20) + "░" * (20 - int(score * 20))
-        ev = " ".join(f"{dtype_labels.get(d['id'], '·')}{d['score']:.1f}" for d in row.get("datatypeScores", []) if d["score"] > 0)
+        ev = " ".join(f"{dtype_labels.get(d.get('id'), '·')}{d['score']:.1f}" for d in row.get("datatypeScores") or [] if (d.get("score") or 0) > 0)
         lines.append(f"**{tgt.get('approvedSymbol', '?')}** — {tgt.get('approvedName', '?')}")
         lines.append(f"  `{bar}` {score:.3f} {ev}")
         lines.append("")
@@ -384,6 +394,10 @@ async def biomed_protein_structure(uniprot_id: str) -> str:
     Args:
         uniprot_id: UniProt accession kód (pl. 'P00520', 'Q5VSL9')
     """
+    uniprot_id = str(uniprot_id).strip().upper()
+    if not UNIPROT_ACC_RE.fullmatch(uniprot_id):
+        return "❌ AlphaFold DB: Érvénytelen UniProt accession (pl. 'P00520', 'Q5VSL9')."
+
     http = _http()
     try:
         resp = await http.get(f"{ALPHAFOLD_BASE}/prediction/{uniprot_id}")
@@ -433,7 +447,7 @@ async def biomed_drug_adverse_events(drug_name: str, limit: int = 10) -> str:
     http = _http()
     try:
         resp = await http.get(f"{OPENFDA_BASE}/drug/event.json", params={
-            "search": f'patient.drug.medicinalproduct:"{drug_name}"',
+            "search": f'patient.drug.medicinalproduct:"{_fda_term(drug_name)}"',
             "count": "patient.reaction.reactionmeddrapt.exact",
             "limit": _clamp(limit, 1, 25),
         })
@@ -455,7 +469,7 @@ async def biomed_drug_adverse_events(drug_name: str, limit: int = 10) -> str:
         bar = "█" * int(pct / 5) + "░" * (20 - int(pct / 5))
         lines.append(f"- **{r.get('term', 'N/A')}**: {count:,} (`{bar}` {pct:.1f}%)")
 
-    lines.append(f"\n*Jelentett mellékhatások, nem feltétlenül ok-okozati.*")
+    lines.append("\n*Jelentett mellékhatások, nem feltétlenül ok-okozati.*")
     lines.append(MEDICAL_DISCLAIMER)
     return "\n".join(lines)
 
@@ -571,9 +585,9 @@ async def biomed_drug_info(drug_name: str) -> str:
         return _err(e, "Open Targets")
 
     if not d:
-        return f"Nem sikerült részletes adatokat lekérni."
+        return "Nem sikerült részletes adatokat lekérni."
 
-    lines = [f"## 💊 {d.get('name', drug_name)}"]
+    lines = [f"## 💊 {d.get('name') or drug_name}"]
     lines.append(f"**ChEMBL**: `{d.get('id', '?')}` | **Típus**: {d.get('drugType', '?')} | **Fázis**: {d.get('maximumClinicalTrialPhase', '?')}")
 
     if d.get("hasBeenWithdrawn"):
@@ -584,21 +598,22 @@ async def biomed_drug_info(drug_name: str) -> str:
     if desc:
         lines.append(f"\n> {desc[:500]}{'...' if len(desc) > 500 else ''}\n")
 
-    moa = d.get("mechanismsOfAction", {}).get("rows", [])
+    moa = (d.get("mechanismsOfAction") or {}).get("rows") or []
     if moa:
         lines.append("### Hatásmechanizmusok\n")
         for m in moa:
-            targets = ", ".join(f"{t.get('approvedSymbol', '?')}" for t in m.get("targets", []))
+            targets = ", ".join(f"{t.get('approvedSymbol', '?')}" for t in m.get("targets") or [])
             lines.append(f"- **{m.get('mechanismOfAction', '?')}** [{m.get('actionType', '')}] → {targets or 'N/A'}")
         lines.append("")
 
-    indications = d.get("indications", {}).get("rows", [])
+    ind_data = d.get("indications") or {}
+    indications = ind_data.get("rows") or []
     if indications:
-        lines.append(f"### Indikációk ({d.get('indications', {}).get('count', 0)})\n")
+        lines.append(f"### Indikációk ({ind_data.get('count', 0)})\n")
         pe = {1: "⚗️", 2: "🧪", 3: "📋", 4: "✅"}
         for ind in indications[:15]:
             phase = ind.get("maxPhaseForIndication", "?")
-            lines.append(f"- {pe.get(phase, '❓')} **{ind.get('disease', {}).get('name', '?')}** (fázis {phase})")
+            lines.append(f"- {pe.get(phase, '❓')} **{(ind.get('disease') or {}).get('name', '?')}** (fázis {phase})")
         lines.append("")
 
     lines.append(MEDICAL_DISCLAIMER)
