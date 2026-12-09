@@ -20,6 +20,7 @@ When health questions arise, we turn to AI chatbots. But chatbots alone — with
 | **OpenFDA** (US FDA) | Adverse event reports (FAERS), drug labels |
 | **ClinicalTrials.gov** (US NIH/NLM) | Clinical trials worldwide |
 | **OGYÉI** (Hungary) | Hungarian drug registry |
+| **HPO** (Monarch Initiative / JAX) | Symptom → disease annotations (mainly rare diseases) |
 
 ## Tools (12)
 
@@ -43,6 +44,7 @@ When health questions arise, we turn to AI chatbots. But chatbots alone — with
 - `biomed_search_literature` — 30M+ scientific papers (Europe PMC)
 - `biomed_clinical_trials` — Clinical trials by condition, drug and country (ClinicalTrials.gov)
 - `biomed_disease_info` — Disease-target associations (Open Targets)
+- `biomed_symptom_search` — Diseases by symptoms (Human Phenotype Ontology; mainly rare diseases)
 
 ## Quick Start
 
@@ -120,6 +122,7 @@ Ha egészségügyi kérdésünk van, egyre gyakrabban fordulunk chatbotokhoz. De
 | **OpenFDA** (US FDA) | Mellékhatás-jelentések (FAERS), gyógyszer-címkék |
 | **ClinicalTrials.gov** (US NIH/NLM) | Klinikai vizsgálatok világszerte |
 | **OGYÉI** (Magyarország) | Magyar gyógyszeradatbázis |
+| **HPO** (Monarch Initiative / JAX) | Tünet → betegség annotációk (főként ritka betegségek) |
 
 ## Eszközök (12)
 
@@ -143,6 +146,7 @@ Ha egészségügyi kérdésünk van, egyre gyakrabban fordulunk chatbotokhoz. De
 - `biomed_search_literature` — 30M+ tudományos cikk (Europe PMC)
 - `biomed_clinical_trials` — Klinikai vizsgálatok betegség, gyógyszer és ország szerint (ClinicalTrials.gov)
 - `biomed_disease_info` — Betegség-célpont asszociációk
+- `biomed_symptom_search` — Betegségek tünetek alapján (Human Phenotype Ontology; főként ritka betegségek)
 
 ## Használati példák
 
