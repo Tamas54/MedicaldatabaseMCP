@@ -43,7 +43,7 @@ def _keret_rendben(ip: str, most: float | None = None) -> bool:
     _IP_NAPLO[ip].append(most)
     _OSSZES.append(most)
     if len(_IP_NAPLO) > 5000:           # régi IP-k takarítása
-        for k in [k for k, v in _IP_NAPLO.items() if not v]:
+        for k in [k for k, v in _IP_NAPLO.items() if not v or most - v[-1] > 60]:
             del _IP_NAPLO[k]
     return True
 
@@ -185,11 +185,13 @@ def bekot(mcp, ns: dict) -> None:
             body = await request.json()
         except Exception:
             return JSONResponse({"hiba": "a kérés törzse JSON legyen"}, status_code=400)
-        nev = str((body or {}).get("eszkoz") or "")
+        if not isinstance(body, dict):
+            return JSONResponse({"hiba": "a kérés törzse JSON-objektum legyen"}, status_code=400)
+        nev = str(body.get("eszkoz") or "")
         fv = tar.get(nev)
         if fv is None:
             return JSONResponse({"hiba": f"nincs ilyen eszköz: {nev[:60]}"}, status_code=404)
-        args, hiba = argumentumok(fv, (body or {}).get("args") or {})
+        args, hiba = argumentumok(fv, body.get("args") or {})
         if hiba:
             return JSONResponse({"hiba": hiba}, status_code=400)
         if not _keret_rendben(_ip(request)):
