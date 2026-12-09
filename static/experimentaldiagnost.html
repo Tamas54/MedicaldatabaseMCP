@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Diagnoszta terv</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;700;800&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday, calm: a family doctor who asks before answering
+   IDEA the BioMedMCP "lelet" world: a consultation that ends in a prep sheet you take to your doctor
+   PICTURE the working prototype: a phone-sized conversation with tappable answers, ending in the prep sheet
+   COLOUR BioMedMCP: paper #F3F6F5, ink #12283A, pharmacy green #0B7A55, mint #D8EFE4; night: deep ink ground
+   TYPE Atkinson Hyperlegible Next (UI, titles) + Source Serif 4 (reading text)
+   LAYOUT laptop: title and decisions left, prototype right; phone: title, prototype, then the plan */
+:root{color-scheme:light dark;--bg:light-dark(#F3F6F5,#0E1C27);--lap:light-dark(#FFFFFF,#152838);--ink:light-dark(#12283A,#E4ECEF);--ink2:light-dark(#34495A,#B7C6CD);--szurke:light-dark(#5E6E76,#8FA2AB);--vonal:light-dark(#D3DDDA,#29404F);--zold:light-dark(#0B7A55,#3FBF8F);--zoldsotet:light-dark(#075E41,#7FD9B4);--menta:light-dark(#D8EFE4,#1C3B33);--narancs:light-dark(#9A4A12,#F0A86A)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:20px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.58 "Atkinson Hyperlegible Next","Atkinson Hyperlegible",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.belso{max-width:1180px;margin:0 auto}
+h1{font-size:clamp(34px,4.6vw,50px);line-height:1.05;letter-spacing:-.02em;margin:0 0 14px;text-wrap:balance}
+h2{font-size:26px;line-height:1.15;letter-spacing:-.01em;margin:0 0 10px;text-wrap:balance}
+h3{font-size:18px;margin:0 0 6px}
+p{margin:0 0 12px;max-width:66ch}
+.serif{font-family:"Source Serif 4",Georgia,serif}
+.elso{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,420px);gap:clamp(24px,4vw,56px);align-items:start}
+.jel{display:flex;align-items:center;gap:10px;font-weight:800;margin-bottom:22px;color:var(--ink);text-decoration:none;width:max-content}
+.jel svg{width:28px;height:28px}
+.jel small{font-weight:700;font-size:13px;background:var(--menta);color:var(--zoldsotet);border-radius:99px;padding:2px 10px}
+.lead{font-size:19px;color:var(--ink2)}
+.dontes{margin:22px 0 0;padding:0;list-style:none;border-top:2px solid var(--ink)}
+.dontes li{display:grid;grid-template-columns:28px minmax(0,1fr);gap:10px;padding:12px 0;border-bottom:1px solid var(--vonal)}
+.dontes b{display:block}
+.dontes span.k{width:22px;height:22px;border:2px solid var(--zold);border-radius:6px;margin-top:3px}
+.minta{font-size:13px;color:var(--szurke);margin-top:10px}
+/* a prototípus: telefon */
+.tel{background:var(--lap);border:1px solid var(--vonal);border-radius:28px;padding:14px;box-shadow:0 18px 40px light-dark(rgba(18,40,58,.14),rgba(0,0,0,.4))}
+.tel-fej{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 6px 12px;border-bottom:1px solid var(--vonal)}
+.tel-fej b{font-size:15px}
+.esetek{display:flex;gap:6px;flex-wrap:wrap}
+.esetek button{font-weight:700;font-size:13px;font-family:inherit;border:1.5px solid var(--vonal);background:none;color:var(--ink2);border-radius:99px;padding:6px 11px;cursor:pointer;min-height:34px}
+.esetek button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.cset{height:460px;overflow-y:auto;padding:14px 4px;display:flex;flex-direction:column;gap:10px}
+.b{max-width:88%;padding:10px 13px;border-radius:16px;font-size:15.5px;line-height:1.45}
+.b.asszisztens{background:var(--bg);border-top-left-radius:4px;align-self:flex-start}
+.b.ember{background:var(--zold);color:#fff;border-top-right-radius:4px;align-self:flex-end}
+.b.megjegyzes{align-self:stretch;max-width:none;background:var(--menta);color:var(--ink);font-size:14.5px;border-radius:10px}
+.valaszok{display:flex;flex-wrap:wrap;gap:7px;padding:10px 4px 4px;border-top:1px solid var(--vonal)}
+.valaszok button{font-weight:600;font-size:15px;font-family:inherit;min-height:44px;padding:8px 13px;border-radius:12px;border:1.5px solid var(--zold);background:var(--lap);color:var(--zoldsotet);cursor:pointer;text-align:left}
+.valaszok button:hover{background:var(--menta)}
+.valaszok button.ujra{border-color:var(--vonal);color:var(--ink2)}
+.kepsav{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 4px 2px;color:var(--szurke);font-size:13.5px}
+.kepgomb{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:6px 12px;border-radius:10px;border:1.5px dashed var(--vonal);color:var(--ink2);font-weight:700;cursor:pointer}
+.kepgomb svg{width:18px;height:18px}
+.kepgomb:focus-within{outline:3px solid var(--zold);outline-offset:2px}
+@media(pointer:coarse){.kepsav span{display:none}}
+.b.ember img{display:block;max-width:100%;max-height:220px;border-radius:10px;margin-bottom:6px;background:#fff}
+.lap-kesz{border:1px solid var(--vonal);border-top:4px solid var(--zold);border-radius:6px;padding:12px 14px;background:var(--lap);font-size:14.5px;align-self:stretch}
+.lap-kesz h4{margin:0 0 6px;font-size:16px}
+.lap-kesz h5{margin:10px 0 2px;font-size:13.5px;color:var(--szurke);font-weight:700}
+.lap-kesz ul{margin:2px 0;padding-left:18px}
+.lap-kesz p{margin:2px 0}
+:focus-visible{outline:3px solid var(--zold);outline-offset:2px;border-radius:6px}
+/* terv */
+.sav{display:flex;gap:16px;flex-wrap:wrap;padding:12px max(5vw,16px);border-block:1px solid var(--vonal);background:var(--lap);font-size:15px}
+.sav a{color:var(--ink2);flex:none}
+.ket{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:22px 44px}
+.menet{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0;margin:18px 0 6px;border:1px solid var(--vonal);border-radius:8px;overflow:hidden;background:var(--lap)}
+.menet div{padding:16px 18px;border-right:1px solid var(--vonal)}
+.menet div:last-child{border-right:0}
+.menet b{display:block;font-size:17px;margin-bottom:4px}
+.menet span{color:var(--ink2);font-size:15px}
+.menet i{display:block;font-style:normal;color:var(--zoldsotet);font-weight:700;font-size:14px;margin-bottom:6px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;background:var(--lap)}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--vonal);vertical-align:top}
+th{font-size:14px;color:var(--szurke);font-weight:700}
+td.szam{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.nem{color:var(--narancs)}
+.kerdesek li{margin:0 0 8px;max-width:70ch}
+.lab{font-size:14px;color:var(--szurke)}
+@media(max-width:860px){.elso{grid-template-columns:minmax(0,1fr)}.cset{height:420px}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flex;justify-content:space-between;gap:12px;border:0}.stack td::before{content:attr(data-l);color:var(--szurke);font-weight:700}.menet div{border-right:0;border-bottom:1px solid var(--vonal)}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<header class="band">
+  <div class="belso elso">
+    <div>
+      <a class="jel" href="/app?lang=hu"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#0B7A55"/><path d="M13 7h6v6h6v6h-6v6h-6v-6H7v-6h6z" fill="#F3F6F5"/><circle cx="16" cy="16" r="2.4" fill="#0B7A55"/></svg>BioMedMCP <small>kísérleti</small></a>
+      <h1>Diagnoszta: felkészítő beszélgetés, nem betegséglista</h1>
+      <p class="lead">Úgy kérdez, mint egy jó háziorvos, a gyakori okokkal kezd, nyugodtan mondja meg, mit tegyél és mikor menj orvoshoz, és a végén egy lapot ad, amivel felkészülten mész a vizitre.</p>
+      <p>A determinisztikus tünet→betegség lista ijesztő (lázra és kiütésre pestist és kanyarót is ad), és a vészjel-fal sem jobb. Ez a terv a jövő heti megbeszéléshez készült; a prototípus két előre megírt mintabeszélgetés, képcsatolással.</p>
+      <ul class="dontes" aria-label="Döntések a megbeszélésen">
+        <li><span class="k"></span><div><b>Elfogadjuk-e az irányt?</b>Beszélgetés és felkészítő lap, lista helyett.</div></li>
+        <li><span class="k"></span><div><b>Hol induljon először?</b>Chatbotban (MCP-munkamenet, nekünk ingyenes), a felületen, vagy mindkettőben.</div></li>
+        <li><span class="k"></span><div><b>Melyik modell és mekkora napi keret a felületen?</b>Javaslat: Claude Sonnet 5.5, saját kulcs, napi 5 $.</div></li>
+        <li><span class="k"></span><div><b>Ki építi?</b>Zoli a szerveroldalt és az eszközöket, cli-Claus a felületet és a munkamenet szövegét.</div></li>
+      </ul>
+    </div>
+    <div>
+      <div class="tel" aria-label="Prototípus">
+        <div class="tel-fej"><b>Felkészítő beszélgetés</b><div class="esetek" role="group" aria-label="Minta"><button type="button" id="e1" aria-pressed="true">Fejfájás</button><button type="button" id="e2" aria-pressed="false">Köhögés, láz</button></div></div>
+        <div class="cset" id="cset" aria-live="polite"></div>
+        <div class="valaszok" id="valaszok"></div>
+        <div class="kepsav"><label class="kepgomb" for="kepfajl"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 13.5l5.6-5.6a2.5 2.5 0 113.5 3.5l-7 7a4 4 0 01-5.7-5.7l7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Kép csatolása</label><input type="file" id="kepfajl" accept="image/*" hidden><span>vagy illeszd be: Ctrl+V</span></div>
+      </div>
+      <p class="minta">Minta: előre megírt beszélgetés, nem valódi orvosi tanács. Képet is csatolhatsz; a böngésződben marad. Az éles változatban a válaszokat a modell írja, a forrásokat a BioMedMCP eszközei adják.</p>
+    </div>
+  </div>
+</header>
+
+<nav class="sav" aria-label="Szakaszok"><a href="#elvek">Elvek</a><a href="#menet">A menet</a><a href="#hang">Hangnem</a><a href="#hol">Hol fut, mennyibe kerül</a><a href="#technika">Technika</a><a href="#nyitott">Nyitott kérdések</a></nav>
+
+<section class="band" id="elvek"><div class="belso">
+  <h2>Elvek: a modell gondolkodik, az eszközök bizonyítékot adnak</h2>
+  <div class="ket">
+    <div><h3>A gyakori dolgok gyakoriak</h3><p class="serif">A beszélgetés a legvalószínűbb, többnyire ártalmatlan magyarázattal kezd. Ritka vagy súlyos betegség neve csak akkor kerül elő, ha a válaszok tényleg arra mutatnak, és akkor is keretezve: mi szól mellette, mi ellene, hogyan zárható ki.</p></div>
+    <div><h3>A sürgősség teendő, nem riasztás</h3><p class="serif">A végén egy nyugodt sor mondja meg, mikor menj orvoshoz: „pár napon belül, ha nem javul”, „ma érdemes megnézetni (központi ügyelet: 1830)”. Vészhelyzetet csak akkor mond, ha az: egy egyszerű mondatban, a 112-vel.</p></div>
+    <div><h3>Kérdez, mielőtt válaszol</h3><p class="serif">Egyszerre egy kérdés, koppintható válaszokkal: mióta, hol, milyen, mitől romlik vagy javul, van-e láz, életkor, gyógyszerek, ismert betegség. Három–hat kérdés után dönt, nem húsz után.</p></div>
+    <div><h3>A végeredmény egy lap a vizitre</h3><p class="serif">A tünetek idővonala, amit már kipróbáltál, a gyógyszereid, három jó kérdés az orvosnak, a szóba jöhető vizsgálatok és hogy miért nem kell tőlük félni, közérthető forrásokkal (MedlinePlus, OGYÉI).</p></div>
+  </div>
+</div></section>
+
+<section class="band" id="menet" style="background:var(--lap);border-block:1px solid var(--vonal)"><div class="belso">
+  <h2>A menet: kikérdezés, gondolkodás forrásokkal, felkészítő lap</h2>
+  <div class="menet">
+    <div><i>1. Kikérdezés</i><b>3–6 kérdés</b><span>Koppintható válaszok, szabad szöveg is. A vészjelre utaló válasznál a kérdezés megáll, és a teendő jön.</span></div>
+    <div><i>2. Gondolkodás</i><b>Gyakori okok elöl</b><span>A modell a BioMedMCP eszközeit hívja: közérthető leírás, tünetkereső, gyógyszer és kölcsönhatás, ha szed valamit.</span></div>
+    <div><i>3. Megbeszélés</i><b>Nyugodt összegzés</b><span>Mi a valószínű, mit tehetsz most, mikor menj orvoshoz. Egy-két mondat, nem esszé.</span></div>
+    <div><i>4. Lap</i><b>Felkészítő lap</b><span>Másolható, nyomtatható, a vizitre vihető. Semmit nem tárolunk.</span></div>
+  </div>
+</div></section>
+
+<section class="band" id="hang"><div class="belso">
+  <h2>Hangnem: ugyanaz a tartalom, más hatás</h2>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Helyzet</th><th>Így ne</th><th>Így igen</th></tr></thead>
+    <tbody>
+      <tr><td data-l="Helyzet">Három napja tartó fejfájás</td><td data-l="Így ne" class="nem">Lehetséges okok: agydaganat, agyhártyagyulladás, migrén, tenziós fejfájás…</td><td data-l="Így igen">A leírtak leginkább a tenziós fejfájásra illenek, ez a leggyakoribb és többnyire ártalmatlan.</td></tr>
+      <tr><td data-l="Helyzet">Mikor menjen orvoshoz</td><td data-l="Így ne" class="nem">⚠️ VÉSZJELEK! Azonnal forduljon orvoshoz, ha…</td><td data-l="Így igen">Ha egy héten belül nem javul, vagy egyre gyakoribb, beszéld meg a háziorvosoddal.</td></tr>
+      <tr><td data-l="Helyzet">Tényleges vészjel</td><td data-l="Így ne" class="nem">Hosszú lista tizenkét tünettel, piros betűkkel</td><td data-l="Így igen">Ezt ne várd ki: hívd a 112-t. (Egy mondat, és a beszélgetés itt megáll.)</td></tr>
+      <tr><td data-l="Helyzet">Vizsgálat szóba jön</td><td data-l="Így ne" class="nem">CT, MR, lumbálpunkció</td><td data-l="Így igen">Valószínűleg vérnyomást mér és megnéz; képalkotó ilyenkor ritkán kell.</td></tr>
+    </tbody>
+  </table></div>
+</div></section>
+
+<section class="band" id="hol" style="background:var(--lap);border-block:1px solid var(--vonal)"><div class="belso">
+  <h2>Hol fut, mennyibe kerül: a chatbotban ingyen, a felületen keret kell</h2>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Változat</th><th>Ki gondolkodik</th><th>Költség nekünk</th><th>Mi kell hozzá</th></tr></thead>
+    <tbody>
+      <tr><td data-l="Változat">Chatbotban (MCP-munkamenet)</td><td data-l="Ki gondolkodik">A felhasználó saját Claude-ja vagy ChatGPT-je</td><td data-l="Költség" class="szam">0 $</td><td data-l="Mi kell">Egy MCP-prompt („felkészítő beszélgetés”) a szerveren; a meglévő 22 eszköz</td></tr>
+      <tr><td data-l="Változat">A felületen, Claude Sonnet 5.5</td><td data-l="Ki gondolkodik">A mi modellünk, a mi eszközeinkkel</td><td data-l="Költség" class="szam">kb. 5–15 ¢ / beszélgetés</td><td data-l="Mi kell">Saját Anthropic-kulcs a Railway-en, napi plafon (javaslat: 5 $, kb. 50 beszélgetés), IP-keret</td></tr>
+      <tr><td data-l="Változat">A felületen, Claude Haiku 5.5</td><td data-l="Ki gondolkodik">A mi modellünk</td><td data-l="Költség" class="szam">kb. 1 ¢ / beszélgetés</td><td data-l="Mi kell">Ugyanaz; orvosi gondolkodáshoz gyengébb, csak mérés után</td></tr>
+    </tbody>
+  </table></div>
+  <p class="lab">A becslés: 4–6 kör, körönként kb. 6 ezer bemeneti token (a rendszerszöveg és az eszközleírások gyorsítótárból) és 300–500 kimeneti token.</p>
+</div></section>
+
+<section class="band" id="technika"><div class="belso">
+  <h2>Technika: egy prompt, egy végpont, a meglévő eszközök</h2>
+  <div class="ket">
+    <div><h3>Chatbot (MCP)</h3><p class="serif">FastMCP-prompt <code>felkeszito_beszelgetes</code>: a hangnem, a kikérdezés rendje, a gyakori okok elve, a sürgősség megfogalmazása, és hogy mely eszközt mikor hívja (MedlinePlus, tünetkereső, gyógyszer-címke, OGYÉI). A végén a felkészítő lap kötött szerkezetben.</p></div>
+    <div><h3>Felület</h3><p class="serif">Új fül az /app-on: <code>POST /api/beszelgetes</code> a szerveren futó Claude-dal, eszközhívással; a válasz kérdés + válaszgombok, vagy a kész lap. Napi dollárplafon, IP-keret, semmit nem tárolunk a beszélgetésből.</p></div>
+    <div><h3>Mérés, mielőtt élesedik</h3><p class="serif">Húsz-harminc kitalált eset (gyakori, ritka, vészjeles): jól kérdez-e, a gyakori okot hozza-e elsőnek, a vészjelnél megáll-e, nem ijeszt-e. Zoli eszköz-átnézésének mintájára élőben.</p></div>
+    <div><h3>Képek</h3><p class="serif">A beszélgetésbe képet is lehet tenni: leletet (a modell kiolvassa az értékeket és a normál tartományt), gyógyszerdobozt (a név alapján OGYÉI, RxNorm, kölcsönhatás), bőrfotót (nyugodt keretben, „ezt érdemes megmutatni”). A kép csak a beszélgetés idejére él, nem tároljuk. A prototípusban a kép a böngészőben marad, nem elemezzük.</p></div>
+    <div><h3>Ami nincs benne</h3><p class="serif">Nem állít fel diagnózist, nem ír fel gyógyszert, nem módosít adagot, nem tárol egészségügyi adatot. A „diagnózis-segítő” itt azt jelenti: segít az orvossal együtt jobban gondolkodni.</p></div>
+  </div>
+</div></section>
+
+<section class="band" id="nyitott" style="background:var(--lap);border-top:1px solid var(--vonal)"><div class="belso">
+  <h2>Nyitott kérdések Zolival</h2>
+  <ol class="kerdesek">
+    <li>A kikérdezés gyökere: kötött kérdéssor (OPQRST-szerű) vagy a modell szabadon kérdez, kötött kerettel?</li>
+    <li>Az eszközök kimenete magyar; angol felhasználónál kell-e <code>lang</code> paraméter, mielőtt a beszélgetés angolul is megy?</li>
+    <li>Hogyan mérjük a „nem ijeszt” elvet: ember olvassa a mintaválaszokat, vagy egy második modell pontozza?</li>
+    <li>Mit kezdünk a gyerekekkel és a várandósokkal: külön ág, vagy a kérdezés első lépése mindig a „kiről van szó”?</li>
+    <li>Képek: melyik fajtát engedjük az elején (lelet, gyógyszerdoboz, bőrfotó), és mekkora legyen a felső méret?</li>
+  </ol>
+</div></section>
+
+<script>
+{
+const ESET = {
+  e1: { cim: "Fejfájás", lepesek: [
+    { a: "Szia! Segítek felkészülni, mielőtt orvoshoz mész. Mi a fő panaszod?", v: ["Fáj a fejem, három napja"] },
+    { a: "Milyen a fájdalom?", v: ["Szorító, mint egy pánt, mindkét oldalon", "Lüktető, egyik oldalon, hányinger is van", "Hirtelen kezdődött, életem legerősebb fejfájása"] },
+    { a: "Van lázad, vagy merev a tarkód?", v: ["Nincs", "Van lázam"] },
+    { a: "Mi rontja, mi javít rajta?", v: ["Délutánra rosszabb, sok képernyő; az ibuprofen segít", "Semmi nem segít"] },
+    { a: "Szedsz rendszeresen gyógyszert, van ismert betegséged?", v: ["Nem", "Vérnyomásgyógyszert szedek"] },
+  ], vesz: "Hirtelen kezdődött, életem legerősebb fejfájása",
+  vegso: "A leírtak leginkább a tenziós fejfájásra illenek: ez a leggyakoribb fejfájásfajta, és többnyire ártalmatlan. Most segíthet a pihenő a képernyőtől, elég folyadék és alvás; fájdalomcsillapítót havonta legfeljebb néhány napon szedj. Ha egy héten belül nem javul, vagy egyre gyakoribb, beszéld meg a háziorvosoddal.",
+  lap: { ido: "3 napja; délutánra erősödik, sok képernyő mellett", probalt: "ibuprofen, részben segít", kerdes: ["Mi válthatja ki, és mit tehetek ellene?", "Mennyi fájdalomcsillapító biztonságos havonta?", "Érdemes-e vérnyomást mérni?"], vizsg: "Valószínűleg vérnyomásmérés és fizikális vizsgálat; képalkotó ilyenkor ritkán kell.", forras: "MedlinePlus: Tension headache; OGYÉI: az ibuprofen-készítmény betegtájékoztatója" } },
+  e2: { cim: "Köhögés, láz", lepesek: [
+    { a: "Szia! Segítek felkészülni, mielőtt orvoshoz mész. Mi a fő panaszod?", v: ["Köhögök és lázas vagyok"] },
+    { a: "Mióta, és milyen magas a láz?", v: ["Két napja, 38,2 °C körül", "Egy hete, 39 fölött"] },
+    { a: "Kapsz rendesen levegőt?", v: ["Igen, csak köhögök", "Nehezebben kapok levegőt, nyugalomban is"] },
+    { a: "Hány éves vagy, és van-e krónikus betegséged?", v: ["35, nincs", "70 fölött vagyok"] },
+  ], vesz: "Nehezebben kapok levegőt, nyugalomban is",
+  vegso: "A két napja tartó köhögés és enyhe láz leginkább egy vírusos felső légúti fertőzésre illik, ami általában egy héten belül magától javul. Most: pihenés, sok folyadék, lázcsillapító szükség szerint. Ha a láz három napnál tovább tart, vagy nehezebben kapsz levegőt, menj el a háziorvosodhoz.",
+  lap: { ido: "2 napja; 38,2 °C körüli láz, köhögés", probalt: "lázcsillapító", kerdes: ["Kell-e vizsgálat, vagy elég a pihenés?", "Meddig maradjak otthon?", "Milyen jelekre figyeljek a következő napokban?"], vizsg: "Valószínűleg meghallgatja a tüdődet; antibiotikum vírusfertőzésnél nem segít.", forras: "MedlinePlus: Common cold, Acute bronchitis" } },
+};
+const cset = document.getElementById("cset"), valaszok = document.getElementById("valaszok");
+let eset = "e1", lepes = 0, adott = [];
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function buborek(szoveg, kinek) { const d = document.createElement("div"); d.className = "b " + kinek; d.textContent = szoveg; cset.append(d); cset.scrollTop = cset.scrollHeight; }
+function gombok(lista, fv) {
+  valaszok.innerHTML = "";
+  lista.forEach(([szoveg, osztaly]) => { const b = document.createElement("button"); b.type = "button"; b.textContent = szoveg; if (osztaly) b.className = osztaly; b.onclick = () => fv(szoveg); valaszok.append(b); });
+}
+function lap(e) {
+  const l = e.lap, d = document.createElement("div"); d.className = "lap-kesz";
+  d.innerHTML = `<h4>Felkészítő lap a vizitre</h4><h5>Tünetek és idővonal</h5><p>${esc(l.ido)}</p><h5>Amit kipróbáltam</h5><p>${esc(l.probalt)}</p><h5>Kérdések az orvoshoz</h5><ul>${l.kerdes.map(k => `<li>${esc(k)}</li>`).join("")}</ul><h5>Ami szóba jöhet</h5><p>${esc(l.vizsg)}</p><h5>Közérthető források</h5><p>${esc(l.forras)}</p>`;
+  cset.append(d); cset.scrollTop = cset.scrollHeight;
+}
+function kovetkezo() {
+  const e = ESET[eset];
+  if (lepes < e.lepesek.length) {
+    const s = e.lepesek[lepes]; buborek(s.a, "asszisztens");
+    gombok(s.v.map(v => [v]), valasz);
+  } else {
+    buborek(e.vegso, "asszisztens"); lap(e);
+    gombok([["Kezdjük újra", "ujra"]], start);
+  }
+}
+function valasz(v) {
+  const e = ESET[eset]; buborek(v, "ember"); adott.push(v); lepes++;
+  if (v === e.vesz) {
+    const d = document.createElement("div"); d.className = "b megjegyzes";
+    d.textContent = eset === "e1" ? "Ezt ne várd ki: hívd a 112-t. Az ilyen hirtelen, nagyon erős fejfájást azonnal meg kell nézni." : "Ezt ma érdemes megnézetni: menj ügyeletre, vagy hívd a központi ügyeletet (1830). Ha nagyon nehezen kapsz levegőt, hívd a 112-t.";
+    cset.append(d); cset.scrollTop = cset.scrollHeight;
+    gombok([["Kezdjük újra", "ujra"]], start); return;
+  }
+  setTimeout(kovetkezo, matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 350);
+}
+function start() { cset.innerHTML = ""; lepes = 0; adott = []; kovetkezo(); }
+const KEP_MAX = 15 * 1024 * 1024;
+function kep(fajl) {
+  if (!fajl || !fajl.type.startsWith("image/")) return;
+  if (fajl.size > KEP_MAX) { buborek("Ez a kép túl nagy (legfeljebb 15 MB).", "asszisztens"); return; }
+  const d = document.createElement("div"); d.className = "b ember";
+  const img = document.createElement("img"); img.alt = "Csatolt kép"; img.src = URL.createObjectURL(fajl);
+  const cimke = document.createElement("span"); cimke.textContent = fajl.name && fajl.name !== "image.png" ? fajl.name : "Beillesztett kép";
+  d.append(img, cimke); cset.append(d); cset.scrollTop = cset.scrollHeight;
+  setTimeout(() => buborek("Köszönöm a képet. Ebben a kísérleti változatban nem elemzem: a böngésződben marad, sehova nem töltöm fel. Az éles változatban elolvasom (lelet, gyógyszerdoboz, bőrfotó), és a kérdéseimet ahhoz igazítom. Folytassuk a kérdésekkel.", "asszisztens"), 300);
+}
+document.getElementById("kepfajl").addEventListener("change", ev => { kep(ev.target.files[0]); ev.target.value = ""; });
+document.addEventListener("paste", ev => {
+  const it = [...(ev.clipboardData?.items || [])].find(i => i.type.startsWith("image/"));
+  if (it) { ev.preventDefault(); kep(it.getAsFile()); }
+});
+["e1", "e2"].forEach(id => document.getElementById(id).onclick = () => {
+  eset = id; document.querySelectorAll(".esetek button").forEach(b => b.setAttribute("aria-pressed", String(b.id === id))); start();
+});
+start();
+}
+</script>
+</body>
+</html>

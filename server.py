@@ -526,7 +526,12 @@ async def biomed_search_literature(query: str, limit: int = 10, only_open_access
         is_oa = "🔓" if r.get("isOpenAccess") == "Y" else "🔒"
         cited = r.get("citedByCount", 0)
         abstract = _strip_tags(r.get("abstractText"))
-        journal = r.get("journalTitle") or ((r.get("journalInfo") or {}).get("journal") or {}).get("title") or "N/A"
+        journal = r.get("journalTitle") or ((r.get("journalInfo") or {}).get("journal") or {}).get("title")
+        if not journal:
+            # előközlés (bioRxiv, medRxiv…): nincs folyóirata, mert nem lektorált — betegnek ezt ki kell mondani
+            kiado = (r.get("bookOrReportDetails") or {}).get("publisher") or ""
+            journal = (f"előközlés, nem lektorált ({kiado})" if kiado else "előközlés, nem lektorált") \
+                if r.get("source") == "PPR" else (kiado or "folyóirat nélkül")
 
         lines.append(f"### {i}. {_strip_tags(r.get('title')) or 'N/A'} {is_oa}")
         lines.append(f"**{r.get('authorString', 'N/A')}** — *{journal}* ({r.get('pubYear', 'N/A')})")
@@ -1940,7 +1945,7 @@ def _build_landing(lang: str) -> str:
   }}
   * {{ margin: 0; padding: 0; box-sizing: border-box; }}
   body {{ font-family: 'Inter', -apple-system, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; overflow-x: hidden; }}
-  .ambient {{ position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }}
+  .ambient {{ position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; overflow: hidden; }}
   .orb {{ position: absolute; border-radius: 50%; filter: blur(120px); opacity: 0.2; animation: f 14s ease-in-out infinite alternate; }}
   .orb-1 {{ background: var(--primary); width: 600px; height: 600px; top: -200px; left: -200px; }}
   .orb-2 {{ background: var(--accent-blue); width: 500px; height: 500px; bottom: -150px; right: -150px; animation-delay: 4s; }}
@@ -1980,7 +1985,7 @@ def _build_landing(lang: str) -> str:
   .tools table {{ width: 100%; border-collapse: collapse; font-size: .82rem; }}
   .tools td, .tools th {{ padding: .45rem .6rem; border-bottom: 1px solid var(--border); text-align: left; }}
   .tools th {{ color: var(--text-dim); font-weight: 400; font-size: .75rem; text-transform: uppercase; letter-spacing: .05em; }}
-  .tools td:first-child {{ color: var(--primary); font-family: 'SF Mono','Fira Code',monospace; font-size: .75rem; }}
+  .tools td:first-child {{ color: var(--primary); font-family: 'SF Mono','Fira Code',monospace; font-size: .75rem; overflow-wrap: anywhere; }}
   .cat {{ color: var(--text-dim); font-size: .7rem; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; padding-top: .8rem; }}
   footer {{ color: rgba(255,255,255,.25); font-size: .72rem; margin-top: auto; padding: 2rem 0 1rem; text-align: center; line-height: 1.6; }}
   @media (max-width: 600px) {{ .hero h1 {{ font-size: 1.7rem; }} .cards,.problem .steps {{ grid-template-columns: 1fr; }} }}
@@ -2059,7 +2064,7 @@ def _build_landing(lang: str) -> str:
 </div>
 
 <div class="tools">
-  <h2>{'Elérhető eszközök (22)' if hu else 'Available tools (22)'}</h2>
+  <h2>{'Elérhető eszközök' if hu else 'Available tools'} ({len([n for n in globals() if n.startswith('biomed_')])})</h2>
   <p class="tools-intro">{'Gyógyszerek, hatóanyagok, mellékhatások, fehérjék, betegségek, tudományos cikkek — minden elérhető egyetlen AI-felületen.' if hu else 'Drugs, compounds, side effects, proteins, diseases, scientific papers — all accessible through a single AI interface.'}</p>
   <table>
     <tr><th>{'Eszköz' if hu else 'Tool'}</th><th>{'Leírás' if hu else 'Description'}</th></tr>
