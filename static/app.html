@@ -328,6 +328,7 @@ const ESZK = {
   biomed_find_alternatives: { hu: "Azonos célpontú engedélyezett gyógyszerek", en: "Approved drugs with the same target", db: "ChEMBL", cs: "gy" },
   biomed_search_drug:       { hu: "Gyógyszer- és hatóanyag-keresés", en: "Drug and compound search", db: "ChEMBL", cs: "gy" },
   biomed_drug_mechanisms:   { hu: "Hatásmechanizmus (ChEMBL-azonosítóval)", en: "Mechanism of action (by ChEMBL ID)", db: "ChEMBL", cs: "gy" },
+  biomed_drug_recalls:      { hu: "Gyógyszer-visszahívások", en: "Drug recalls", db: "FDA", cs: "gy" },
   biomed_ogyei_search:      { hu: "Magyar gyógyszeradatbázis", en: "Hungarian drug registry", db: "OGYÉI", cs: "eu" },
   biomed_ogyei_details:     { hu: "OGYÉI-adatlap", en: "OGYÉI product sheet", db: "OGYÉI", cs: "eu" },
   biomed_ema_medicines:     { hu: "Az EU-ban engedélyezett gyógyszerek", en: "Medicines authorised in the EU", db: "EMA", cs: "eu" },
@@ -335,6 +336,9 @@ const ESZK = {
   biomed_health_topics:     { hu: "Közérthető betegtájékoztató", en: "Plain-language health information", db: "MedlinePlus", cs: "bt" },
   biomed_disease_info:      { hu: "Betegség és célpontjai", en: "Condition and its targets", db: "Open Targets", cs: "bt" },
   biomed_clinical_trials:   { hu: "Klinikai vizsgálatok", en: "Clinical trials", db: "ClinicalTrials.gov", cs: "bt" },
+  biomed_rare_disease:      { hu: "Ritka betegség adatlapja", en: "Rare disease profile", db: "Orphanet", cs: "bt" },
+  biomed_pharmacogenetics:  { hu: "Gyógyszer és gének", en: "Drugs and genes", db: "ClinPGx", cs: "ge" },
+  biomed_clinvar:           { hu: "Genetikai variáns besorolása", en: "Genetic variant classification", db: "ClinVar", cs: "ge" },
   biomed_search_literature: { hu: "Tudományos cikkek", en: "Scientific papers", db: "Europe PMC", cs: "ku" },
   biomed_protein_info:      { hu: "Fehérje és funkciója", en: "Protein and its function", db: "UniProt", cs: "ku" },
   biomed_protein_structure: { hu: "Fehérje 3D-szerkezete", en: "Protein 3D structure", db: "AlphaFold DB", cs: "ku" },
@@ -344,6 +348,7 @@ const CSOPORT = {
   gy: { hu: "Gyógyszerek", en: "Drugs" },
   eu: { hu: "Magyar és uniós adatbázisok", en: "Hungarian and EU registries" },
   bt: { hu: "Betegségek és tünetek", en: "Conditions and symptoms" },
+  ge: { hu: "Genetika", en: "Genetics" },
   ku: { hu: "Kutatás, fehérje, kémia", en: "Research, proteins, chemistry" },
 };
 const PARAM = {
@@ -355,6 +360,7 @@ const PARAM = {
   sort: ["Rendezés", "Sort by"], organism: ["Élőlény", "Organism"], chembl_id: ["ChEMBL-azonosító", "ChEMBL ID"],
   uniprot_id: ["UniProt-azonosító", "UniProt accession"], item_id: ["OGYÉI-azonosító", "OGYÉI item ID"],
   compound: ["Vegyület", "Compound"], disease_name: ["Betegség", "Condition"],
+  significance: ["Besorolás", "Classification"], gene: ["Gén (nem kötelező)", "Gene (optional)"],
 };
 const OPCIOK = {
   "biomed_clinical_trials.status": ["recruiting", "active", "completed", "all"],
@@ -363,6 +369,8 @@ const OPCIOK = {
   "biomed_drug_label.section": ["summary", "interactions", "contraindications", "indications", "warnings", "boxed_warning"],
   "biomed_health_topics.language": ["en", "es"],
   "biomed_search_literature.sort": ["RELEVANCE", "DATE"],
+  "biomed_drug_recalls.status": ["all", "ongoing"],
+  "biomed_clinvar.significance": ["all", "pathogenic"],
 };
 const PELDA = {
   drug_name: "ibuprofen", query: "metformin", symptoms: "fever, joint pain, rash", condition: "type 2 diabetes",
@@ -371,6 +379,8 @@ const PELDA = {
   "biomed_health_topics.query": "migraine", "biomed_ogyei_search.query": "Algoflex",
   "biomed_ema_medicines.query": "ustekinumab", "biomed_search_literature.query": "metformin longevity",
   "biomed_search_drug.query": "ibuprofen", "biomed_protein_info.query": "insulin",
+  "biomed_clinvar.query": "BRCA1", "biomed_rare_disease.query": "Marfan syndrome",
+  "biomed_pharmacogenetics.drug_name": "clopidogrel", gene: "CYP2C19",
 };
 
 /* A gyors keresés szándékai: melyik eszközt milyen paraméterrel hívja. */
@@ -379,7 +389,7 @@ const SZANDEK = {
     peldak: ["ibuprofen", "warfarin", "metformin", "Advil"],
     hivas: q => [["biomed_rxnorm", { drug_name: q, limit: 6 }], ["biomed_drug_label", { drug_name: q }],
                  ["biomed_drug_adverse_events", { drug_name: q, limit: 10 }], ["biomed_ogyei_search", { query: q, limit: 5 }],
-                 ["biomed_ema_medicines", { query: q, limit: 3 }]] },
+                 ["biomed_ema_medicines", { query: q, limit: 3 }], ["biomed_drug_recalls", { drug_name: q, limit: 3 }]] },
   tunet: { hu: "Tünetek", en: "Symptoms", ph: ["pl. headache, fever, joint pain", "e.g. headache, fever, joint pain"],
     peldak: ["fever, joint pain, rash", "seizure, ataxia", "fatigue, weight loss"],
     hivas: q => [["biomed_symptom_search", { symptoms: q, limit: 10 }], ["biomed_health_topics", { query: q.split(",")[0].trim(), limit: 2 }]] },

@@ -51,7 +51,7 @@ def _keret_rendben(ip: str, most: float | None = None) -> bool:
 #: A felület és a megosztási kép EGYETLEN adatbázis-listája (a cím száma és a lábléc ebből jön). Új adatbázisnál ide
 #: kell felvenni, és újra kell renderelni a megosztási képet (design/og_render.sh).
 ADATBAZISOK = ("ChEMBL", "Europe PMC", "UniProt", "AlphaFold DB", "Open Targets", "OpenFDA", "OGYÉI",
-               "ClinicalTrials.gov", "HPO", "EMA", "MedlinePlus", "RxNorm", "PubChem")
+               "ClinicalTrials.gov", "HPO", "EMA", "MedlinePlus", "RxNorm", "PubChem", "ClinVar", "Orphanet", "ClinPGx")
 
 SZOVEG = {
     "hu": {"cim": "BioMedMCP — kérdezz, és {n} orvosi adatbázis válaszol",
