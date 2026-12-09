@@ -1313,6 +1313,27 @@ def _max_phase(molecule: dict) -> float:
         return -1.0
 
 
+def _parent_id(molecule: dict) -> str:
+    """A molekula szülő hatóanyagának ChEMBL-azonosítója (a sók a szülőre mutatnak)."""
+    return str(((molecule or {}).get("molecule_hierarchy") or {}).get("parent_chembl_id") or "")
+
+
+async def _chembl_molecules(http, ids: list) -> dict:
+    """Molekula-adatok kötegelve, azonosító szerint; hibánál üres dict (a hívó szűretlenre vált)."""
+    ids = [i for i in dict.fromkeys(ids) if i]
+    if not ids:
+        return {}
+    try:
+        resp = await http.get(f"{CHEMBL_BASE}/molecule.json",
+                              params={"molecule_chembl_id__in": ",".join(ids), "limit": len(ids)})
+        resp.raise_for_status()
+        return {m["molecule_chembl_id"]: m for m in resp.json().get("molecules", [])
+                if m.get("molecule_chembl_id")}
+    except Exception as e:
+        logger.warning("ChEMBL molekula-adatok: %s", type(e).__name__)
+        return {}
+
+
 @mcp.tool()
 async def biomed_find_alternatives(drug_name: str) -> str:
     """Azonos célpontú, engedélyezett gyógyszerek keresése a ChEMBL hatásmechanizmus-adatai alapján.
@@ -1382,36 +1403,55 @@ async def biomed_find_alternatives(drug_name: str) -> str:
     if failed_targets:
         lines.append(f"⚠️ {failed_targets} célpont lekérdezése nem sikerült, a lista hiányos lehet.\n")
 
-    # A mechanizmus-rekordok többsége kutatási vegyület: a molekula adataiból (név, fejlesztési fázis)
-    # csak az engedélyezett gyógyszereket (4. fázis) tartjuk meg.
+    # A mechanizmus-rekordok többsége kutatási vegyület vagy ugyanazon hatóanyag sója: a molekula
+    # adataiból (fejlesztési fázis, szülő hatóanyag) csak az engedélyezett, különböző hatóanyagokat
+    # tartjuk meg, soronként egyet.
     details: dict = {}
     if alts:
-        try:
-            ids = ",".join(a["molecule_chembl_id"] for a in alts)
-            resp = await http.get(f"{CHEMBL_BASE}/molecule.json",
-                                  params={"molecule_chembl_id__in": ids, "limit": len(alts)})
-            resp.raise_for_status()
-            details = {m["molecule_chembl_id"]: m for m in resp.json().get("molecules", [])
-                       if m.get("molecule_chembl_id")}
-        except Exception as e:
-            logger.warning("ChEMBL molekula-adatok: %s", type(e).__name__)
+        details = await _chembl_molecules(http, [a["molecule_chembl_id"] for a in alts])
 
     if alts and details:
-        approved = [a for a in alts if _max_phase(details.get(a["molecule_chembl_id"], {})) >= 4]
-        excluded = len(alts) - len(approved)
-        if approved:
-            lines.append(f"### Azonos célpontú engedélyezett gyógyszerek ({len(approved)})\n")
-            for a in approved[:ALT_MAX_SHOWN]:
-                d = details[a["molecule_chembl_id"]]
-                name = d.get("pref_name") or a["molecule_chembl_id"]
-                lines.append(f"- **{name}** (`{a['molecule_chembl_id']}`) — "
+        orig_parent = _parent_id(original) or orig_id
+        parent_of = {a["molecule_chembl_id"]: _parent_id(details.get(a["molecule_chembl_id"], {}))
+                     or a["molecule_chembl_id"] for a in alts}
+        missing = [p for p in dict.fromkeys(parent_of.values()) if p not in details]
+        parents = dict(details)
+        parents.update(await _chembl_molecules(http, missing))
+
+        groups: dict = {}          # szülő azonosító -> az első mechanizmus-rekord
+        not_approved = same_substance = 0
+        for a in alts:
+            mol = a["molecule_chembl_id"]
+            pid = parent_of[mol]
+            if pid in (orig_id, orig_parent):
+                same_substance += 1          # az eredeti gyógyszer más sója
+                continue
+            info = parents.get(pid) or details.get(mol) or {}
+            if _max_phase(info) < 4:
+                not_approved += 1
+                continue
+            groups.setdefault(pid, (a, info))
+
+        if groups:
+            lines.append(f"### Azonos célpontú engedélyezett gyógyszerek ({len(groups)})\n")
+            for pid, (a, info) in list(groups.items())[:ALT_MAX_SHOWN]:
+                name = info.get("pref_name") or pid
+                lines.append(f"- **{name}** (`{pid}`) — "
                              f"{a.get('mechanism_of_action', 'N/A')} ({a.get('action_type', '')})")
-            if len(approved) > ALT_MAX_SHOWN:
-                lines.append(f"- … és még {len(approved) - ALT_MAX_SHOWN}")
+            if len(groups) > ALT_MAX_SHOWN:
+                lines.append(f"- … és még {len(groups) - ALT_MAX_SHOWN}")
         else:
             lines.append("Nem találtam azonos célpontú engedélyezett gyógyszert.")
-        if excluded:
-            lines.append(f"\n*{excluded} további, még nem engedélyezett (kutatási) vegyület kimaradt.*")
+        notes = []
+        if not_approved:
+            notes.append(f"{not_approved} még nem engedélyezett (kutatási) vegyület")
+        if same_substance:
+            notes.append(f"{same_substance} az eredeti hatóanyag más sója")
+        merged = len(alts) - len(groups) - not_approved - same_substance
+        if merged:
+            notes.append(f"{merged} további só összevonva a szülő hatóanyaggal")
+        if notes:
+            lines.append("\n*Kimaradt vagy összevonva: " + "; ".join(notes) + ".*")
     elif alts:
         lines.append(f"⚠️ A molekulák nevét és fejlesztési fázisát nem sikerült lekérni, ezért a lista "
                      f"szűretlen ({len(alts)} molekula, köztük kutatási vegyületek is):\n")
