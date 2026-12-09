@@ -38,9 +38,12 @@ REQUEST_TIMEOUT = 30.0
 USER_AGENT = "BioMedMCP/0.1 (Informed Patient Assistant)"
 
 MEDICAL_DISCLAIMER = (
-    "\n\n⚕️ **FIGYELEM**: Ez az információ kizárólag tájékoztató jellegű. "
-    "Nem helyettesíti az orvosi szakvéleményt. Mindig konzultáljon orvosával "
-    "a kezelési döntések előtt."
+    "\n\n⚕️ **FIGYELEM / NOTICE**: Ez az információ kizárólag tájékoztató jellegű; nem minősül "
+    "orvosi tanácsadásnak, diagnózisnak vagy kezelési javaslatnak, és nem helyettesíti az orvosi "
+    "szakvéleményt. Mindig konzultáljon orvosával a kezelési döntések előtt.\n"
+    "*This information is for informational purposes only; it is not medical advice, diagnosis "
+    "or a treatment recommendation, and does not replace professional medical judgement. "
+    "Always consult a physician before making treatment decisions.*"
 )
 
 logging.basicConfig(level=logging.INFO)
@@ -973,7 +976,7 @@ def _build_landing(lang: str) -> str:
 </div>
 
 <footer>
-  {'⚕️ Ez az eszköz kizárólag tájékoztató célú. Nem minősül orvosi tanácsadásnak. Az adatok nyilvánosan elérhető tudományos adatbázisokból származnak.' if hu else '⚕️ This tool is for informational purposes only. It does not constitute medical advice. Data comes from publicly available scientific databases.'}<br>
+  {'⚕️ Ez az eszköz kizárólag tájékoztató célú. Nem minősül orvosi tanácsadásnak, diagnózisnak vagy kezelési javaslatnak. Az adatok nyilvánosan elérhető tudományos adatbázisokból származnak.' if hu else '⚕️ This tool is for informational purposes only. It does not constitute medical advice, diagnosis, or treatment recommendation. Data comes from publicly available scientific databases.'}<br>
   BioMedMCP — 2026
 </footer>
 </div>
