@@ -481,6 +481,116 @@ async def biomed_drug_adverse_events(drug_name: str, limit: int = 10) -> str:
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
+# TOOL 13: biomed_drug_label — OpenFDA gyógyszer-címke (javallat, ellenjavallat, kölcsönhatás)
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# szakasz-kulcs → (openFDA-mezők preferencia szerint, magyar cím)
+LABEL_SECTIONS = {
+    "boxed_warning": (("boxed_warning",), "⛔ Kiemelt figyelmeztetés"),
+    "indications": (("indications_and_usage",), "✅ Javallat"),
+    "contraindications": (("contraindications",), "🚫 Ellenjavallat"),
+    "interactions": (("drug_interactions",), "🔀 Gyógyszer-kölcsönhatások"),
+    "warnings": (("warnings_and_cautions", "warnings"), "⚠️ Figyelmeztetések, óvintézkedések"),
+}
+LABEL_SUMMARY = ("boxed_warning", "indications", "contraindications", "interactions")
+LABEL_SUMMARY_CHARS = 600
+LABEL_SECTION_CHARS = 4000
+
+
+def _label_text(label: dict, fields: tuple) -> str:
+    """A címke megadott mezőinek első nem üres szövege, a szakaszcím nélkül, tömörített szóközökkel."""
+    for field in fields:
+        value = label.get(field)
+        if isinstance(value, list):
+            value = " ".join(str(v) for v in value)
+        if value and str(value).strip():
+            text = re.sub(r"\s+", " ", str(value)).strip()
+            # "7 DRUG INTERACTIONS Concomitant ..." → "Concomitant ..."
+            return re.sub(r"^\d+(?:\.\d+)*\s+(?:[A-Z&,/-]+\s+)+(?=\S)", "", text)
+    return ""
+
+
+def _shorten(text: str, limit: int) -> str:
+    if len(text) <= limit:
+        return text
+    return text[:limit].rsplit(" ", 1)[0].rstrip(".,;: ") + " …"
+
+
+def _label_date(value) -> str:
+    v = str(value or "")
+    return f"{v[:4]}-{v[4:6]}-{v[6:8]}" if re.fullmatch(r"\d{8}", v) else "N/A"
+
+
+@mcp.tool()
+async def biomed_drug_label(drug_name: str, section: str = "summary") -> str:
+    """Amerikai (FDA) gyógyszer-címke: javallat, ellenjavallat, gyógyszer-kölcsönhatások, figyelmeztetések.
+
+    Az FDA-címke angol nyelvű és az USA-ban engedélyezett készítményre vonatkozik; az uniós vagy
+    magyar alkalmazási előirat eltérhet (magyar adatlap: biomed_ogyei_search, biomed_ogyei_details).
+
+    Args:
+        drug_name: Hatóanyag vagy márkanév angolul (pl. 'warfarin', 'ibuprofen', 'Jantoven')
+        section: 'summary' (default: rövid kivonat), vagy egy teljes szakasz:
+                 'interactions', 'contraindications', 'indications', 'warnings', 'boxed_warning'
+    """
+    section = str(section).strip().lower()
+    if section != "summary" and section not in LABEL_SECTIONS:
+        return ("❌ OpenFDA címke: ismeretlen szakasz. Lehetséges értékek: summary, "
+                + ", ".join(LABEL_SECTIONS) + ".")
+    term = _fda_term(drug_name)
+    if not term:
+        return "❌ OpenFDA címke: Adjon meg egy hatóanyagot vagy márkanevet (pl. 'warfarin')."
+
+    wanted = LABEL_SUMMARY if section == "summary" else (section,)
+    http = _http()
+    try:
+        resp = await http.get(f"{OPENFDA_BASE}/drug/label.json", params={
+            "search": f'openfda.generic_name:"{term}" OR openfda.brand_name:"{term}"',
+            "sort": "effective_time:desc",
+            "limit": 10,
+        })
+        if resp.status_code == 404:  # az openFDA így jelzi a nulla találatot
+            return f"Nincs FDA-címke a(z) '{drug_name}' készítményhez."
+        resp.raise_for_status()
+        results = resp.json().get("results") or []
+    except Exception as e:
+        return _err(e, "OpenFDA címke")
+
+    # A legfrissebb címke, amelyben van legalább egy kért szakasz.
+    chosen = next((r for r in results
+                   if any(_label_text(r, LABEL_SECTIONS[k][0]) for k in wanted)), None)
+    if chosen is None:
+        return f"A(z) '{drug_name}' FDA-címkéjében nincs ilyen szakasz ({section})."
+
+    of = chosen.get("openfda") or {}
+    brand = ", ".join(of.get("brand_name") or []) or drug_name
+    generic = ", ".join(of.get("generic_name") or [])
+    lines = [f"## 📄 FDA-címke: {brand}" + (f" ({generic})" if generic else "")]
+    meta = [f"**Címke dátuma**: {_label_date(chosen.get('effective_time'))}"]
+    if of.get("manufacturer_name"):
+        meta.append(f"**Forgalmazó**: {of['manufacturer_name'][0]}")
+    lines.append(" | ".join(meta) + "\n")
+
+    limit = LABEL_SUMMARY_CHARS if section == "summary" else LABEL_SECTION_CHARS
+    for key in wanted:
+        fields, title = LABEL_SECTIONS[key]
+        text = _label_text(chosen, fields)
+        if not text:
+            continue
+        lines.append(f"### {title}\n")
+        lines.append(_shorten(text, limit) + "\n")
+    if section == "summary":
+        lines.append("*Kivonat. Teljes szakasz: `section` = interactions, contraindications, "
+                     "indications, warnings vagy boxed_warning.*")
+
+    if chosen.get("set_id"):
+        lines.append(f"🔗 [Teljes címke a DailyMed-en](https://dailymed.nlm.nih.gov/dailymed/lookup.cfm?setid={chosen['set_id']})")
+    lines.append("*Forrás: FDA (openFDA), amerikai címke; az uniós vagy magyar előirat eltérhet.*")
+    lines.append(MEDICAL_DISCLAIMER)
+    return "\n".join(lines)
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
 # TOOL 8: biomed_find_alternatives — ChEMBL
 # ═══════════════════════════════════════════════════════════════════════════════
 
@@ -978,7 +1088,7 @@ def _build_landing(lang: str) -> str:
 </div>
 
 <div class="tools">
-  <h2>{'Elérhető eszközök (11)' if hu else 'Available tools (11)'}</h2>
+  <h2>{'Elérhető eszközök (12)' if hu else 'Available tools (12)'}</h2>
   <p class="tools-intro">{'Gyógyszerek, hatóanyagok, mellékhatások, fehérjék, betegségek, tudományos cikkek — minden elérhető egyetlen AI-felületen.' if hu else 'Drugs, compounds, side effects, proteins, diseases, scientific papers — all accessible through a single AI interface.'}</p>
   <table>
     <tr><th>{'Eszköz' if hu else 'Tool'}</th><th>{'Leírás' if hu else 'Description'}</th></tr>
@@ -988,6 +1098,7 @@ def _build_landing(lang: str) -> str:
     <tr><td>biomed_find_alternatives</td><td>{'Generikus alternatívák keresése' if hu else 'Find generic alternatives'}</td></tr>
     <tr><td>biomed_drug_info</td><td>{'Indikációk, visszavonás (Open Targets)' if hu else 'Indications, withdrawals (Open Targets)'}</td></tr>
     <tr><td>biomed_drug_adverse_events</td><td>{'Mellékhatás-statisztikák (FDA)' if hu else 'Adverse event statistics (FDA FAERS)'}</td></tr>
+    <tr><td>biomed_drug_label</td><td>{'Javallat, ellenjavallat, kölcsönhatások (FDA-címke)' if hu else 'Indications, contraindications, interactions (FDA label)'}</td></tr>
     <tr><td colspan="2" class="cat">{'🇭🇺 Magyar adatbázis' if hu else '🇭🇺 Hungarian database'}</td></tr>
     <tr><td>biomed_ogyei_search</td><td>{'OGYÉI gyógyszeradatbázis keresés' if hu else 'OGYÉI drug registry search (Hungary)'}</td></tr>
     <tr><td>biomed_ogyei_details</td><td>{'OGYÉI részletes adatlap' if hu else 'OGYÉI detailed drug page'}</td></tr>
