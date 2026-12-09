@@ -27,7 +27,7 @@ When health questions arise, we turn to AI chatbots. But chatbots alone — with
 ### Drugs
 - `biomed_search_drug` — Drug/compound search (ChEMBL)
 - `biomed_drug_mechanisms` — Mechanism of action details
-- `biomed_find_alternatives` — Find generic alternatives (same target)
+- `biomed_find_alternatives` — Approved drugs with the same target (not substitutes or generics)
 - `biomed_drug_info` — Indications, withdrawals (Open Targets)
 - `biomed_drug_adverse_events` — Adverse event statistics (FDA FAERS)
 - `biomed_drug_label` — Indications, contraindications, drug interactions (FDA label)
@@ -87,7 +87,7 @@ Tests: `pip install -r requirements-dev.txt && pytest -q`.
 **"My doctor prescribed omeprazole. What is it? Are there alternatives?"**
 1. `biomed_search_drug` → compound info from ChEMBL
 2. `biomed_drug_mechanisms` → proton pump inhibitor mechanism
-3. `biomed_find_alternatives` → same-target generics
+3. `biomed_find_alternatives` → approved drugs with the same target
 4. `biomed_drug_adverse_events` → side effect profile
 
 **"I have these symptoms — what could it be?"**
@@ -130,7 +130,7 @@ Ha egészségügyi kérdésünk van, egyre gyakrabban fordulunk chatbotokhoz. De
 ### Gyógyszerek
 - `biomed_search_drug` — Gyógyszer/hatóanyag keresés (ChEMBL)
 - `biomed_drug_mechanisms` — Hatásmechanizmus részletek
-- `biomed_find_alternatives` — Generikus alternatívák keresése
+- `biomed_find_alternatives` — Azonos célpontú engedélyezett gyógyszerek (nem helyettesítő vagy generikum)
 - `biomed_drug_info` — Indikációk, visszavonás (Open Targets)
 - `biomed_drug_adverse_events` — Mellékhatás-statisztikák (FDA FAERS)
 - `biomed_drug_label` — Javallat, ellenjavallat, gyógyszer-kölcsönhatások (FDA-címke)
@@ -155,7 +155,7 @@ Ha egészségügyi kérdésünk van, egyre gyakrabban fordulunk chatbotokhoz. De
 **"Anyának felírták az omeprazole-t. Mi ez? Van alternatíva?"**
 1. `biomed_search_drug` → hatóanyag info
 2. `biomed_drug_mechanisms` → protonpumpa-gátló mechanizmus
-3. `biomed_find_alternatives` → azonos célpontú generikusok
+3. `biomed_find_alternatives` → azonos célpontú engedélyezett gyógyszerek
 4. `biomed_drug_adverse_events` → mellékhatás-profil
 
 **"Ezek a tüneteim vannak — mi lehet ez?"**

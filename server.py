@@ -1052,9 +1052,25 @@ async def biomed_drug_label(drug_name: str, section: str = "summary") -> str:
 # TOOL 8: biomed_find_alternatives — ChEMBL
 # ═══════════════════════════════════════════════════════════════════════════════
 
+ALT_MAX_SHOWN = 15
+ALT_MECH_LIMIT = 100       # célpontonként ennyi mechanizmus-rekordot kérünk (a nagy része kutatási vegyület)
+
+
+def _max_phase(molecule: dict) -> float:
+    try:
+        return float(molecule.get("max_phase"))
+    except (TypeError, ValueError):
+        return -1.0
+
+
 @mcp.tool()
 async def biomed_find_alternatives(drug_name: str) -> str:
-    """Generikus alternatívák keresése azonos célpontú molekulák alapján.
+    """Azonos célpontú, engedélyezett gyógyszerek keresése a ChEMBL hatásmechanizmus-adatai alapján.
+
+    FONTOS: az azonos célpont NEM jelent azonos hatóanyagot, és a lista nem helyettesítő vagy generikus
+    gyógyszerek jegyzéke: a találatok eltérő hatással, mellékhatással, kölcsönhatással és adagolással
+    bírhatnak. Valódi generikum ugyanaz a hatóanyag más gyártótól (ehhez: biomed_rxnorm,
+    biomed_ema_medicines, biomed_ogyei_search). Gyógyszercsere csak orvosi vagy gyógyszerészi döntés lehet.
 
     Args:
         drug_name: Gyógyszer vagy hatóanyag neve (pl. 'ibuprofen', 'omeprazole')
@@ -1082,9 +1098,9 @@ async def biomed_find_alternatives(drug_name: str) -> str:
     except Exception as e:
         return _err(e, "ChEMBL")
 
-    target_ids = list(set(m["target_chembl_id"] for m in mechs if m.get("target_chembl_id")))
+    target_ids = list(dict.fromkeys(m["target_chembl_id"] for m in mechs if m.get("target_chembl_id")))
 
-    lines = [f"## 💊 Alternatívák: '{orig_name}' (`{orig_id}`)"]
+    lines = [f"## 💊 Azonos célpontú gyógyszerek: '{orig_name}' (`{orig_id}`)"]
     if original.get("atc_classifications"):
         lines.append(f"**ATC**: {', '.join(original['atc_classifications'])}")
 
@@ -1100,7 +1116,8 @@ async def biomed_find_alternatives(drug_name: str) -> str:
     failed_targets = 0
     for tid in target_ids[:3]:
         try:
-            resp = await http.get(f"{CHEMBL_BASE}/mechanism.json", params={"target_chembl_id": tid, "limit": 20})
+            resp = await http.get(f"{CHEMBL_BASE}/mechanism.json",
+                                  params={"target_chembl_id": tid, "limit": ALT_MECH_LIMIT})
             resp.raise_for_status()
             for m in resp.json().get("mechanisms", []):
                 mid = m.get("molecule_chembl_id", "")
@@ -1115,13 +1132,47 @@ async def biomed_find_alternatives(drug_name: str) -> str:
     if failed_targets:
         lines.append(f"⚠️ {failed_targets} célpont lekérdezése nem sikerült, a lista hiányos lehet.\n")
 
+    # A mechanizmus-rekordok többsége kutatási vegyület: a molekula adataiból (név, fejlesztési fázis)
+    # csak az engedélyezett gyógyszereket (4. fázis) tartjuk meg.
+    details: dict = {}
     if alts:
-        lines.append(f"### Azonos célpontú molekulák ({len(alts)})\n")
-        for a in alts[:15]:
+        try:
+            ids = ",".join(a["molecule_chembl_id"] for a in alts)
+            resp = await http.get(f"{CHEMBL_BASE}/molecule.json",
+                                  params={"molecule_chembl_id__in": ids, "limit": len(alts)})
+            resp.raise_for_status()
+            details = {m["molecule_chembl_id"]: m for m in resp.json().get("molecules", [])
+                       if m.get("molecule_chembl_id")}
+        except Exception as e:
+            logger.warning("ChEMBL molekula-adatok: %s", type(e).__name__)
+
+    if alts and details:
+        approved = [a for a in alts if _max_phase(details.get(a["molecule_chembl_id"], {})) >= 4]
+        excluded = len(alts) - len(approved)
+        if approved:
+            lines.append(f"### Azonos célpontú engedélyezett gyógyszerek ({len(approved)})\n")
+            for a in approved[:ALT_MAX_SHOWN]:
+                d = details[a["molecule_chembl_id"]]
+                name = d.get("pref_name") or a["molecule_chembl_id"]
+                lines.append(f"- **{name}** (`{a['molecule_chembl_id']}`) — "
+                             f"{a.get('mechanism_of_action', 'N/A')} ({a.get('action_type', '')})")
+            if len(approved) > ALT_MAX_SHOWN:
+                lines.append(f"- … és még {len(approved) - ALT_MAX_SHOWN}")
+        else:
+            lines.append("Nem találtam azonos célpontú engedélyezett gyógyszert.")
+        if excluded:
+            lines.append(f"\n*{excluded} további, még nem engedélyezett (kutatási) vegyület kimaradt.*")
+    elif alts:
+        lines.append(f"⚠️ A molekulák nevét és fejlesztési fázisát nem sikerült lekérni, ezért a lista "
+                     f"szűretlen ({len(alts)} molekula, köztük kutatási vegyületek is):\n")
+        for a in alts[:ALT_MAX_SHOWN]:
             lines.append(f"- `{a['molecule_chembl_id']}` — {a.get('mechanism_of_action', 'N/A')} ({a.get('action_type', '')})")
     else:
-        lines.append("Nem találtam alternatív molekulákat.")
+        lines.append("Nem találtam azonos célpontú molekulákat.")
 
+    lines.append("\n*Az azonos célpont nem azonos hatóanyag: ez nem helyettesítő- vagy generikus-lista. Valódi "
+                 "generikumhoz a biomed_rxnorm, biomed_ema_medicines vagy biomed_ogyei_search használható; "
+                 "gyógyszercsere csak orvosi vagy gyógyszerészi döntés.*")
     lines.append(MEDICAL_DISCLAIMER)
     return "\n".join(lines)
 
@@ -1686,7 +1737,7 @@ def _build_landing(lang: str) -> str:
     <tr><td colspan="2" class="cat">{'💊 Gyógyszerek' if hu else '💊 Drugs'}</td></tr>
     <tr><td>biomed_search_drug</td><td>{'Gyógyszer/hatóanyag keresés (ChEMBL)' if hu else 'Drug/compound search (ChEMBL)'}</td></tr>
     <tr><td>biomed_drug_mechanisms</td><td>{'Hatásmechanizmus részletek' if hu else 'Mechanism of action details'}</td></tr>
-    <tr><td>biomed_find_alternatives</td><td>{'Generikus alternatívák keresése' if hu else 'Find generic alternatives'}</td></tr>
+    <tr><td>biomed_find_alternatives</td><td>{'Azonos célpontú engedélyezett gyógyszerek (nem helyettesítő)' if hu else 'Approved drugs with the same target (not substitutes)'}</td></tr>
     <tr><td>biomed_drug_info</td><td>{'Indikációk, visszavonás (Open Targets)' if hu else 'Indications, withdrawals (Open Targets)'}</td></tr>
     <tr><td>biomed_drug_adverse_events</td><td>{'Mellékhatás-statisztikák (FDA)' if hu else 'Adverse event statistics (FDA FAERS)'}</td></tr>
     <tr><td>biomed_drug_label</td><td>{'Javallat, ellenjavallat, kölcsönhatások (FDA-címke)' if hu else 'Indications, contraindications, interactions (FDA label)'}</td></tr>
