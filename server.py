@@ -1,7 +1,7 @@
 """
 BioMedMCP — Biomedical Intelligence MCP Server
 ================================================
-Az "informált beteg asszisztens" és diagnózis-segítő: adatokat és kontextust ad, a diagnózist az orvos állítja fel.
+Az "informált beteg asszisztens": diagnózis-segítő és felkészítés az orvosi beszélgetésre — adatokat és kontextust ad, a diagnózist az orvos állítja fel.
 
 Integrates:
 - ChEMBL (drug/compound search, mechanisms, alternatives)
@@ -1239,12 +1239,41 @@ def _hpo_link(disease_id: str) -> str:
     return ""
 
 
+HPO_SEARCH_LIMIT = 100
+
+
+def _hpo_exact(terms: list, forms: set):
+    """A pontos névvel, ennek híján a pontos szinonimával egyező fogalom (kisbetűsen), vagy None."""
+    for t in terms:
+        if str(t.get("name") or "").lower() in forms:
+            return t
+    for t in terms:
+        if forms & {str(x).lower() for x in t.get("synonyms") or []}:
+            return t
+    return None
+
+
 async def _hpo_find_term(http: httpx.AsyncClient, text: str):
-    """A tünet szövegéhez a legjobb HPO-fogalmat adja vissza ((id, név) vagy None)."""
-    resp = await http.get(f"{HPO_BASE}/hp/search", params={"q": text, "limit": 1})
-    resp.raise_for_status()
-    terms = resp.json().get("terms") or []
-    return (terms[0]["id"], terms[0]["name"]) if terms else None
+    """A tünet szövegéhez a legjobb HPO-fogalmat adja vissza ((id, név) vagy None).
+
+    A HPO-keresés rangsora rövid szavaknál a szűkebb fogalmat teszi előre (a 'seizure' első találata a
+    'Seizure precipitated by febrile infection', a sima 'Seizure' az első 100-ban sincs). Ezért a pontos
+    név- vagy szinonima-egyezés nyer; ha nincs, az egyes/többes számú alakkal is keres ('seizures'), és
+    csak végül marad az első találat."""
+    t = text.strip()
+    variant = t[:-1] if t.lower().endswith("s") else t + "s"
+    forms = {t.lower(), variant.lower()}
+    first = None
+    for q in (t, variant):
+        resp = await http.get(f"{HPO_BASE}/hp/search", params={"q": q, "limit": HPO_SEARCH_LIMIT})
+        resp.raise_for_status()
+        terms = resp.json().get("terms") or []
+        if first is None and terms:
+            first = terms[0]
+        hit = _hpo_exact(terms, forms)
+        if hit:
+            return (hit["id"], hit["name"])
+    return (first["id"], first["name"]) if first else None
 
 
 async def _hpo_diseases(http: httpx.AsyncClient, term_id: str) -> list:
@@ -1336,11 +1365,11 @@ def _build_landing(lang: str) -> str:
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{'BioMedMCP — Adatokon alapuló diagnózis-segítő a chatbotodban' if hu else 'BioMedMCP — Data-Backed Diagnostic Support in Your AI Chatbot'}</title>
-<meta name="description" content="{'A chatbotod adatok nélkül találgat. A BioMedMCP 7 orvosi adatbázissal ruházza fel — diagnózis-segítő, tünetkereső, gyógyszertájékoztató, tudományos irodalom, egy kattintással.' if hu else 'Your chatbot is guessing without data. BioMedMCP equips it with 7 medical databases — diagnostic support, symptom lookup, drug info, scientific literature, one click setup.'}">
+<title>{'BioMedMCP — Adatokon alapuló diagnózis-segítő és felkészítés az orvosi beszélgetésre' if hu else 'BioMedMCP — Data-Backed Diagnostic Support and Doctor-Visit Preparation'}</title>
+<meta name="description" content="{'A chatbotod adatok nélkül találgat. A BioMedMCP 9 orvosi adatbázissal ruházza fel — diagnózis-segítő, felkészítés az orvosi beszélgetésre, tünetkereső, klinikai vizsgálatok, gyógyszertájékoztató, tudományos irodalom, egy kattintással.' if hu else 'Your chatbot is guessing without data. BioMedMCP equips it with 9 medical databases — diagnostic support, preparation for your doctor visit, symptom lookup, clinical trials, drug info, scientific literature, one click setup.'}">
 <meta name="keywords" content="{'gyógyszer kereső, mellékhatások, hatóanyag, orvosi adatbázis, MCP szerver, ChatGPT orvosi, Claude orvosi, informált beteg, OGYÉI, ChEMBL, PubMed' if hu else 'drug search, side effects, active ingredients, medical database, MCP server, ChatGPT medical, Claude medical, informed patient, ChEMBL, PubMed, OpenFDA'}">
 <meta property="og:title" content="BioMedMCP — {'Felkészült páciens asszisztens' if hu else 'Informed Patient Assistant'}">
-<meta property="og:description" content="{'7 orvosi adatbázis a chatbotodban. Diagnózis-segítő, nem találgatás.' if hu else '7 medical databases in your chatbot. Diagnostic support, not guesswork.'}">
+<meta property="og:description" content="{'9 orvosi adatbázis a chatbotodban. Diagnózis-segítő és felkészítés az orvosi beszélgetésre, nem találgatás.' if hu else '9 medical databases in your chatbot. Diagnostic support and doctor-visit preparation, not guesswork.'}">
 <meta property="og:type" content="website">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1415,7 +1444,7 @@ def _build_landing(lang: str) -> str:
 <div class="hero">
   <h1>BioMedMCP</h1>
   <p class="tagline">{'Adatokon alapuló válaszok a tüneteire. Segít megérteni, mi történhet — kizárni, ami valószínűtlen — és felkészülten menni orvoshoz.' if hu else 'Data-driven answers to your symptoms. Understand what may be happening — rule out what is unlikely — and see your doctor prepared.'}</p>
-  <p class="sub">{'Ha egészségügyi kérdésünk van, egyre gyakrabban fordulunk chatbotokhoz. De a chatbot önmagában — adatok nélkül — találgat. A BioMedMCP 7 orvosi adatbázissal és a legfrissebb kutatásokkal ruházza fel a Claude-ot vagy ChatGPT-t: a chatbot így már képes adatokon alapuló diagnózis-kezdeményt adni, a tüneteket valódi klinikai evidenciával összevetni, kizárni a valószínűtlen eseteket, és segíteni Önt felkészülten, a helyes kérdésekkel menni orvoshoz.' if hu else 'When health questions arise, we increasingly turn to AI chatbots. But chatbots alone — without data — are just guessing. BioMedMCP equips Claude or ChatGPT with 7 biomedical databases and the latest research: your chatbot can now provide data-backed diagnostic leads, match symptoms against real clinical evidence, rule out unlikely conditions, and help you walk into your appointment prepared with the right questions.'}</p>
+  <p class="sub">{'Ha egészségügyi kérdésünk van, egyre gyakrabban fordulunk chatbotokhoz. De a chatbot önmagában — adatok nélkül — találgat. A BioMedMCP 9 orvosi adatbázissal és a legfrissebb kutatásokkal ruházza fel a Claude-ot vagy ChatGPT-t: a chatbot így már képes adatokon alapuló diagnózis-kezdeményt adni, a tüneteket valódi klinikai evidenciával összevetni, kizárni a valószínűtlen eseteket, és segíteni Önt felkészülten, a helyes kérdésekkel menni orvoshoz.' if hu else 'When health questions arise, we increasingly turn to AI chatbots. But chatbots alone — without data — are just guessing. BioMedMCP equips Claude or ChatGPT with 9 biomedical databases and the latest research: your chatbot can now provide data-backed diagnostic leads, match symptoms against real clinical evidence, rule out unlikely conditions, and help you walk into your appointment prepared with the right questions.'}</p>
   <div class="badges">
     <span>ChEMBL</span>
     <span>Europe PMC</span>
@@ -1478,7 +1507,7 @@ def _build_landing(lang: str) -> str:
 </div>
 
 <div class="tools">
-  <h2>{'Elérhető eszközök (12)' if hu else 'Available tools (12)'}</h2>
+  <h2>{'Elérhető eszközök (14)' if hu else 'Available tools (14)'}</h2>
   <p class="tools-intro">{'Gyógyszerek, hatóanyagok, mellékhatások, fehérjék, betegségek, tudományos cikkek — minden elérhető egyetlen AI-felületen.' if hu else 'Drugs, compounds, side effects, proteins, diseases, scientific papers — all accessible through a single AI interface.'}</p>
   <table>
     <tr><th>{'Eszköz' if hu else 'Tool'}</th><th>{'Leírás' if hu else 'Description'}</th></tr>

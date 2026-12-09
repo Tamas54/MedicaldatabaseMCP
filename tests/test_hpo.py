@@ -90,7 +90,9 @@ async def test_limit_szorites_es_duplikatum():
 async def test_legfeljebb_ot_tunet():
     route = respx.get(SEARCH).mock(return_value=httpx.Response(200, json={"terms": []}))
     await server.biomed_symptom_search("a, b, c, d, e, f, g")
-    assert route.call_count == server.MAX_SYMPTOMS
+    # csak az első öt tünetre keres (egyezés híján az egyes/többes számú alakkal is: 'a' és 'as')
+    keresett = {c.request.url.params["q"] for c in route.calls}
+    assert {q[:-1] if len(q) > 1 and q.endswith("s") else q for q in keresett} == set("abcde")
 
 
 @respx.mock
@@ -119,3 +121,30 @@ def test_hpo_link():
     assert "orpha.net" in server._hpo_link("ORPHA:764")
     assert "omim.org" in server._hpo_link("OMIM:246400")
     assert server._hpo_link("MONDO:19168") == "" and server._hpo_link("ORPHA:abc") == ""
+
+
+@respx.mock
+async def test_pontos_nev_es_tobbes_szam_nyer_az_elso_talalat_ellen():
+    """Élesben: a 'seizure' első találata a lázas görcs, a sima 'Seizure' csak a 'seizures' keresésben van."""
+    def kereses(request):
+        q = request.url.params["q"]
+        if q == "seizure":
+            return httpx.Response(200, json={"terms": [{"id": "HP:0032894", "name": "Seizure precipitated by febrile infection"}]})
+        if q == "seizures":
+            return httpx.Response(200, json={"terms": [{"id": "HP:0002199", "name": "Hypocalcemic seizures"},
+                                                       {"id": "HP:0001250", "name": "Seizure", "synonyms": ["Seizures"]}]})
+        return httpx.Response(200, json={"terms": []})
+    respx.get(SEARCH).mock(side_effect=kereses)
+    respx.get(f"{ANNOT}/HP:0001250").mock(return_value=httpx.Response(200, json={"diseases": [{"id": "ORPHA:9", "name": "Epi"}]}))
+    out = await server.biomed_symptom_search("seizure")
+    assert "`HP:0001250`" in out and "HP:0032894" not in out
+
+
+@respx.mock
+async def test_szinonima_egyezes_nyer():
+    respx.get(SEARCH).mock(return_value=httpx.Response(200, json={"terms": [
+        {"id": "HP:0000001", "name": "Arthralgia/arthritis"},
+        {"id": "HP:0002829", "name": "Arthralgia", "synonyms": ["Joint pain"]}]}))
+    respx.get(f"{ANNOT}/HP:0002829").mock(return_value=httpx.Response(200, json={"diseases": []}))
+    out = await server.biomed_symptom_search("joint pain")
+    assert "`HP:0002829`" in out
