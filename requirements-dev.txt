@@ -1,4 +1,159 @@
--r requirements.txt
-pytest>=8.0
-pytest-asyncio>=0.23
-respx>=0.21
+annotated-types==0.8.0
+    # via
+    #   -r requirements.txt
+    #   pydantic
+anyio==4.16.0
+    # via
+    #   -r requirements.txt
+    #   httpx
+    #   mcp
+    #   sse-starlette
+    #   starlette
+attrs==26.1.0
+    # via
+    #   -r requirements.txt
+    #   jsonschema
+    #   referencing
+beautifulsoup4==4.15.0
+    # via -r requirements.txt
+certifi==2026.11.20
+    # via
+    #   -r requirements.txt
+    #   httpcore
+    #   httpx
+cffi==2.1.1
+    # via
+    #   -r requirements.txt
+    #   cryptography
+click==8.5.1
+    # via
+    #   -r requirements.txt
+    #   uvicorn
+cryptography==51.0.1
+    # via
+    #   -r requirements.txt
+    #   pyjwt
+h11==0.16.0
+    # via
+    #   -r requirements.txt
+    #   httpcore
+    #   uvicorn
+httpcore==1.0.9
+    # via
+    #   -r requirements.txt
+    #   httpx
+httpx==0.29.0
+    # via
+    #   -r requirements.txt
+    #   mcp
+    #   respx
+httpx-sse==0.4.3
+    # via
+    #   -r requirements.txt
+    #   mcp
+idna==3.21
+    # via
+    #   -r requirements.txt
+    #   anyio
+    #   httpx
+iniconfig==2.3.1
+    # via pytest
+jsonschema==4.26.0
+    # via
+    #   -r requirements.txt
+    #   mcp
+jsonschema-specifications==2025.9.1
+    # via
+    #   -r requirements.txt
+    #   jsonschema
+mcp==1.30.0
+    # via -r requirements.txt
+packaging==26.4
+    # via pytest
+pluggy==1.7.0
+    # via pytest
+pycparser==3.12
+    # via
+    #   -r requirements.txt
+    #   cffi
+pydantic==2.14.4
+    # via
+    #   -r requirements.txt
+    #   mcp
+    #   pydantic-settings
+pydantic-core==2.50.5
+    # via
+    #   -r requirements.txt
+    #   pydantic
+pydantic-settings==2.16.4
+    # via
+    #   -r requirements.txt
+    #   mcp
+pygments==2.21.0
+    # via pytest
+pyjwt==2.15.1
+    # via
+    #   -r requirements.txt
+    #   mcp
+pytest==9.2.0
+    # via
+    #   -r requirements-dev.in
+    #   pytest-asyncio
+pytest-asyncio==1.5.0
+    # via -r requirements-dev.in
+python-dotenv==1.2.4
+    # via
+    #   -r requirements.txt
+    #   pydantic-settings
+python-multipart==0.0.34
+    # via
+    #   -r requirements.txt
+    #   mcp
+referencing==0.37.0
+    # via
+    #   -r requirements.txt
+    #   jsonschema
+    #   jsonschema-specifications
+respx==0.23.1
+    # via -r requirements-dev.in
+rpds-py==2026.9.1
+    # via
+    #   -r requirements.txt
+    #   jsonschema
+    #   referencing
+soupsieve==4.1.4
+    # via
+    #   -r requirements.txt
+    #   beautifulsoup4
+sse-starlette==3.7.1
+    # via
+    #   -r requirements.txt
+    #   mcp
+starlette==1.10.0
+    # via
+    #   -r requirements.txt
+    #   mcp
+    #   sse-starlette
+typing-extensions==4.16.0
+    # via
+    #   -r requirements.txt
+    #   anyio
+    #   beautifulsoup4
+    #   mcp
+    #   pydantic
+    #   pydantic-core
+    #   pydantic-settings
+    #   pytest-asyncio
+    #   referencing
+    #   starlette
+    #   typing-inspection
+typing-inspection==0.4.5
+    # via
+    #   -r requirements.txt
+    #   mcp
+    #   pydantic
+    #   pydantic-settings
+uvicorn==0.56.0
+    # via
+    #   -r requirements.txt
+    #   mcp
