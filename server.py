@@ -23,6 +23,7 @@ import asyncio
 import html
 import logging
 from urllib.parse import quote
+import xml.etree.ElementTree as ET
 from collections import OrderedDict
 import httpx
 from bs4 import BeautifulSoup
@@ -607,6 +608,102 @@ async def biomed_disease_info(disease_name: str, limit: int = 10) -> str:
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
+# TOOL 16: biomed_health_topics — MedlinePlus (NIH/NLM) közérthető betegtájékoztatás
+# ═══════════════════════════════════════════════════════════════════════════════
+
+MEDLINEPLUS_SEARCH = "https://wsearch.nlm.nih.gov/ws/query"
+MEDLINEPLUS_DBS = {"en": "healthTopics", "es": "healthTopicsSpanish"}
+MEDLINEPLUS_SUMMARY_CHARS = 600           # több találatnál
+MEDLINEPLUS_SUMMARY_CHARS_SINGLE = 2000   # ha egyetlen témát kértek
+
+
+def _mp_text(value) -> str:
+    """A MedlinePlus HTML-részletét sima szöveggé alakítja (listák felsorolásjellel, bekezdések sortöréssel)."""
+    text = html.unescape(str(value or ""))
+    text = re.sub(r"(?i)<(?:p|ul|ol|h\d)\b[^>]*>", "\n", text)  # a bekezdés előtti címsor külön sorba kerül
+    text = re.sub(r"(?i)<li[^>]*>", "\n- ", text)
+    text = re.sub(r"(?i)</(p|ul|ol|h\d)>|<br\s*/?>", "\n", text)
+    text = re.sub(r"<[^>]+>", "", text).replace("\xa0", " ")
+    lines = (re.sub(r"[ \t]+", " ", ln).strip() for ln in text.split("\n"))
+    return "\n".join(ln for ln in lines if ln)
+
+
+def _mp_shorten(text: str, limit: int) -> str:
+    if len(text) <= limit:
+        return text
+    return text[:limit].rsplit(" ", 1)[0].rstrip(".,;:- \n") + " …"
+
+
+def _mp_parse(xml_text: str) -> tuple:
+    """(találatok száma, [{title, url, alt, groups, summary}]) a wsearch XML-válaszból."""
+    if "<!DOCTYPE" in xml_text or "<!ENTITY" in xml_text:  # külső entitás/DTD nem kell, nem is engedjük
+        raise ValueError("váratlan XML-szerkezet")
+    root = ET.fromstring(xml_text)
+    try:
+        count = int(root.findtext("count") or 0)
+    except ValueError:
+        count = 0
+    topics = []
+    for doc in root.iter("document"):
+        def field(name):
+            return [_mp_text(c.text) for c in doc.findall("content") if c.get("name") == name and c.text]
+        title = (field("title") or [""])[0]
+        if not title:
+            continue
+        alt = list(dict.fromkeys(a for a in field("altTitle") if a and a.lower() != title.lower()))
+        topics.append({"title": title, "url": doc.get("url") or "", "alt": alt,
+                       "groups": field("groupName"), "summary": (field("FullSummary") or field("snippet") or [""])[0]})
+    return count, topics
+
+
+@mcp.tool()
+async def biomed_health_topics(query: str, language: str = "en", limit: int = 3) -> str:
+    """Közérthető, ellenőrzött betegtájékoztató szövegek a MedlinePlus-ból (NIH, Nemzeti Orvosi Könyvtár).
+
+    Betegségről, állapotról vagy tünetről ad közérthető összefoglalót (mi ez, okok, tünetek, kezelés).
+    Tájékoztató jellegű, általános ismeret; nem helyettesíti az orvosi tanácsot. Angol és spanyol nyelvű.
+
+    Args:
+        query: Betegség, állapot vagy tünet angolul (pl. 'type 2 diabetes', 'migraine'); spanyolul a 'es' nyelvvel
+        language: 'en' (default) vagy 'es'
+        limit: Max témák száma (1-5, default: 3); egyetlen témánál hosszabb összefoglaló jár
+    """
+    query = str(query or "").strip()[:200]
+    language = str(language).strip().lower()
+    if len(query) < 2:
+        return "❌ MedlinePlus: Adjon meg egy betegséget, állapotot vagy tünetet angolul (pl. 'migraine')."
+    if language not in MEDLINEPLUS_DBS:
+        return "❌ MedlinePlus: ismeretlen nyelv. Lehetséges értékek: " + ", ".join(MEDLINEPLUS_DBS) + "."
+
+    n = _clamp(limit, 1, 5)
+    http = _http()
+    try:
+        resp = await http.get(MEDLINEPLUS_SEARCH, params={"db": MEDLINEPLUS_DBS[language], "term": query, "retmax": n})
+        resp.raise_for_status()
+        total, topics = _mp_parse(resp.text)
+    except Exception as e:
+        return _err(e, "MedlinePlus")
+
+    if not topics:
+        return f"Nincs találat a(z) '{query}' keresésre a MedlinePlus-ban."
+
+    cap = MEDLINEPLUS_SUMMARY_CHARS_SINGLE if n == 1 else MEDLINEPLUS_SUMMARY_CHARS
+    lines = [f"## 📖 MedlinePlus: '{query}'", f"*{total} találat, {len(topics)} megjelenítve*\n"]
+    for t in topics[:n]:
+        lines.append(f"### [{t['title']}]({t['url']})" if t["url"] else f"### {t['title']}")
+        if t["alt"]:
+            lines.append(f"- **Más néven**: {', '.join(t['alt'][:4])}")
+        if t["groups"]:
+            lines.append(f"- **Kategória**: {', '.join(list(dict.fromkeys(t['groups']))[:4])}")
+        if t["summary"]:
+            lines.append("\n> " + _mp_shorten(t["summary"], cap).replace("\n", "\n> ") + "\n")
+    lines.append("*Általános, közérthető tájékoztatás a MedlinePlus-ból (NIH/NLM); az adatok közkincsek, a forrás: "
+                 "medlineplus.gov. Egyéni helyzetben az orvos véleménye az irányadó.*")
+    lines.append(MEDICAL_DISCLAIMER)
+    return "\n".join(lines)
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
 # TOOL 5: biomed_protein_info — UniProt
 # ═══════════════════════════════════════════════════════════════════════════════
 
@@ -679,6 +776,156 @@ async def biomed_protein_info(query: str, organism: str = "human") -> str:
         lines.append(f"- 🔗 [UniProt](https://www.uniprot.org/uniprot/{acc})")
         lines.append("")
 
+    lines.append(MEDICAL_DISCLAIMER)
+    return "\n".join(lines)
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# TOOL 16: biomed_rxnorm — RxNorm / RxClass (NIH/NLM): gyógyszernév-normalizálás és osztályok
+# ═══════════════════════════════════════════════════════════════════════════════
+
+RXNAV_BASE = "https://rxnav.nlm.nih.gov/REST"
+RX_MAX_CLASSES = 6
+RX_MAX_BRANDS = 12
+
+
+async def _rx_get(http: httpx.AsyncClient, path: str, **params) -> dict:
+    resp = await http.get(f"{RXNAV_BASE}/{path}", params=params)
+    resp.raise_for_status()
+    return resp.json() or {}
+
+
+async def _rx_properties(http: httpx.AsyncClient, rxcui: str) -> dict:
+    return (await _rx_get(http, f"rxcui/{rxcui}/properties.json")).get("properties") or {}
+
+
+async def _rx_resolve(http: httpx.AsyncClient, term: str) -> tuple:
+    """(rxcui, pontos_egyezés) a beírt névhez; (None, False), ha nincs találat. Elírást és márkanevet is kezel."""
+    ids = ((await _rx_get(http, "rxcui.json", name=term, search=2)).get("idGroup") or {}).get("rxnormId") or []
+    if ids:
+        return str(ids[0]), True
+    cands = ((await _rx_get(http, "approximateTerm.json", term=term, maxEntries=3)).get("approximateGroup")
+             or {}).get("candidate") or []
+    return (str(cands[0]["rxcui"]), False) if cands and cands[0].get("rxcui") else (None, False)
+
+
+def _rx_concepts(data: dict, *ttys) -> list:
+    """A related.json válaszból a megadott TTY-jú fogalmak ([{rxcui, name, tty}, ...])."""
+    out = []
+    for g in (data.get("relatedGroup") or {}).get("conceptGroup") or []:
+        if not ttys or g.get("tty") in ttys:
+            out += g.get("conceptProperties") or []
+    return out
+
+
+def _rx_class_names(data: dict, rxcui: str, class_types=None) -> list:
+    """RxClass-válaszból a pontosan ehhez a fogalomhoz tartozó osztályok ('azonosító — név'); a kombinációs
+    készítményekhez tartozó osztályokat (más rxcui) kihagyja."""
+    seen = {}
+    for item in (data.get("rxclassDrugInfoList") or {}).get("rxclassDrugInfo") or []:
+        if str((item.get("minConcept") or {}).get("rxcui")) != rxcui:
+            continue
+        c = item.get("rxclassMinConceptItem") or {}
+        if class_types and c.get("classType") not in class_types:
+            continue
+        if c.get("classId"):
+            seen[c["classId"]] = c.get("className") or ""
+    return [f"{cid} — {name}" if name else cid for cid, name in seen.items()]
+
+
+def _rx_products(concepts: list, n_ingredients: int) -> tuple:
+    """(márkanevek, készítmények) az SBD/SCD fogalmakból; csak a megfelelő hatóanyagszámúak."""
+    brands, generics = {}, {}
+    for c in concepts:
+        name = c.get("name") or ""
+        core = name.split(" [")[0]
+        if core.count(" / ") != n_ingredients - 1:
+            continue
+        if c.get("tty") == "SBD" and " [" in name:
+            brands[name.rsplit("[", 1)[1].rstrip("]").strip()] = None
+        elif c.get("tty") == "SCD":
+            generics[core] = None
+    return sorted(brands, key=str.lower), sorted(generics, key=lambda s: (len(s), s.lower()))
+
+
+@mcp.tool()
+async def biomed_rxnorm(drug_name: str, limit: int = 8) -> str:
+    """Gyógyszernév normalizálása az RxNorm-mal (NIH/NLM): hatóanyag, márkanevek, készítmények, ATC- és farmakológiai osztályok.
+
+    Elírást és márkanevet is felismer (pl. 'ibuprofn', 'Advil'), és megadja a hozzá tartozó hatóanyagot.
+    Az RxNorm az amerikai gyógyszernevezéktan: a márkanevek az USA-beliek, az uniós és magyar
+    készítményekhez a biomed_ema_medicines és az OGYÉI-tooljai valók.
+
+    Args:
+        drug_name: Gyógyszer vagy hatóanyag neve angolul (pl. 'ibuprofen', 'Advil', 'ibuprofn')
+        limit: Max készítmény az erősség/forma listában (1-20, default: 8)
+    """
+    term = re.sub(r"\s+", " ", str(drug_name or "")).strip()[:100]
+    if len(term) < 2:
+        return "❌ RxNorm: Adjon meg egy gyógyszer- vagy hatóanyagnevet angolul (pl. 'ibuprofen')."
+    n = _clamp(limit, 1, 20)
+    http = _http()
+
+    try:
+        rxcui, exact = await _rx_resolve(http, term)
+        if rxcui is None:
+            return f"Nincs találat a(z) '{term}' névre az RxNorm-ban."
+        props = await _rx_properties(http, rxcui)
+        if not props:
+            return f"Nincs találat a(z) '{term}' névre az RxNorm-ban."
+
+        tty = props.get("tty", "")
+        if tty in ("IN", "MIN", "PIN"):
+            subject, subject_name, subject_tty = rxcui, props.get("name", term), tty
+        else:  # márkanév vagy konkrét készítmény → a hatóanyag (kombinációnál a kombináció)
+            rel = _rx_concepts(await _rx_get(http, f"rxcui/{rxcui}/related.json", tty="IN MIN"), "MIN", "IN")
+            pick = next((c for c in rel if c.get("tty") == "MIN"), None) or next(
+                (c for c in rel if c.get("tty") == "IN"), None)
+            if not pick:
+                return f"A(z) '{term}' (RxCUI {rxcui}, {tty}) fogalomhoz nem találtam hatóanyagot az RxNorm-ban."
+            subject, subject_name, subject_tty = str(pick["rxcui"]), pick.get("name", ""), pick["tty"]
+
+        async def ingredient_names() -> list:
+            if subject_tty != "MIN":
+                return [subject_name]
+            data = await _rx_get(http, f"rxcui/{subject}/related.json", tty="IN")
+            return [c.get("name", "") for c in _rx_concepts(data, "IN")]
+
+        ings, prods, atc, dm = await asyncio.gather(
+            ingredient_names(),
+            _rx_get(http, f"rxcui/{subject}/related.json", tty="SCD SBD"),
+            _rx_get(http, "rxclass/class/byRxcui.json", rxcui=subject, relaSource="ATC"),
+            _rx_get(http, "rxclass/class/byRxcui.json", rxcui=subject, relaSource="DAILYMED"),
+        )
+    except Exception as e:
+        return _err(e, "RxNorm")
+
+    brands, generics = _rx_products(_rx_concepts(prods, "SBD", "SCD"), max(len(ings), 1))
+    atc_classes = _rx_class_names(atc, subject)[:RX_MAX_CLASSES]
+    epc = _rx_class_names(dm, subject, {"EPC"})
+    moa = _rx_class_names(dm, subject, {"MOA"})
+
+    lines = [f"## 💊 RxNorm: '{term}'"]
+    if not exact:
+        lines.append(f"*Pontos egyezés nem volt, a legközelebbi találat: **{props.get('name', '?')}** — "
+                     "ellenőrizze, hogy erre gondolt-e.*")
+    lines.append(f"- **Felismert név**: {props.get('name', term)} (`{tty}`, RxCUI `{rxcui}`)")
+    lines.append(f"- **Hatóanyag**: {' + '.join(i for i in ings if i) or subject_name} (RxCUI `{subject}`)")
+    if atc_classes:
+        lines.append("- **ATC-osztályok**: " + "; ".join(atc_classes))
+    if epc:
+        lines.append("- **Farmakológiai osztály (FDA EPC)**: " + "; ".join(epc[:RX_MAX_CLASSES]))
+    if moa:
+        lines.append("- **Hatásmechanizmus (MOA)**: " + "; ".join(moa[:RX_MAX_CLASSES]))
+    if brands:
+        more = f" (+{len(brands) - RX_MAX_BRANDS} további)" if len(brands) > RX_MAX_BRANDS else ""
+        lines.append("- **Márkanevek (USA)**: " + ", ".join(brands[:RX_MAX_BRANDS]) + more)
+    if generics:
+        lines.append(f"\n### Készítmények (erősség, forma) — {min(n, len(generics))}/{len(generics)}\n")
+        lines += [f"- {g}" for g in generics[:n]]
+    lines.append(f"\n🔗 [RxNav](https://mor.nlm.nih.gov/RxNav/search?searchBy=RXCUI&searchTerm={subject})")
+    lines.append("*Az RxNorm az amerikai gyógyszernevezéktan (NIH/NLM, közkincs): a márkanevek és készítmények az USA-ra "
+                 "vonatkoznak; az uniós és magyar készítményekhez a biomed_ema_medicines és az OGYÉI-tool való.*")
     lines.append(MEDICAL_DISCLAIMER)
     return "\n".join(lines)
 
@@ -1055,9 +1302,25 @@ async def biomed_drug_label(drug_name: str, section: str = "summary") -> str:
 # TOOL 8: biomed_find_alternatives — ChEMBL
 # ═══════════════════════════════════════════════════════════════════════════════
 
+ALT_MAX_SHOWN = 15
+ALT_MECH_LIMIT = 100       # célpontonként ennyi mechanizmus-rekordot kérünk (a nagy része kutatási vegyület)
+
+
+def _max_phase(molecule: dict) -> float:
+    try:
+        return float(molecule.get("max_phase"))
+    except (TypeError, ValueError):
+        return -1.0
+
+
 @mcp.tool()
 async def biomed_find_alternatives(drug_name: str) -> str:
-    """Generikus alternatívák keresése azonos célpontú molekulák alapján.
+    """Azonos célpontú, engedélyezett gyógyszerek keresése a ChEMBL hatásmechanizmus-adatai alapján.
+
+    FONTOS: az azonos célpont NEM jelent azonos hatóanyagot, és a lista nem helyettesítő vagy generikus
+    gyógyszerek jegyzéke: a találatok eltérő hatással, mellékhatással, kölcsönhatással és adagolással
+    bírhatnak. Valódi generikum ugyanaz a hatóanyag más gyártótól (ehhez: biomed_rxnorm,
+    biomed_ema_medicines, biomed_ogyei_search). Gyógyszercsere csak orvosi vagy gyógyszerészi döntés lehet.
 
     Args:
         drug_name: Gyógyszer vagy hatóanyag neve (pl. 'ibuprofen', 'omeprazole')
@@ -1085,9 +1348,9 @@ async def biomed_find_alternatives(drug_name: str) -> str:
     except Exception as e:
         return _err(e, "ChEMBL")
 
-    target_ids = list(set(m["target_chembl_id"] for m in mechs if m.get("target_chembl_id")))
+    target_ids = list(dict.fromkeys(m["target_chembl_id"] for m in mechs if m.get("target_chembl_id")))
 
-    lines = [f"## 💊 Alternatívák: '{orig_name}' (`{orig_id}`)"]
+    lines = [f"## 💊 Azonos célpontú gyógyszerek: '{orig_name}' (`{orig_id}`)"]
     if original.get("atc_classifications"):
         lines.append(f"**ATC**: {', '.join(original['atc_classifications'])}")
 
@@ -1103,7 +1366,8 @@ async def biomed_find_alternatives(drug_name: str) -> str:
     failed_targets = 0
     for tid in target_ids[:3]:
         try:
-            resp = await http.get(f"{CHEMBL_BASE}/mechanism.json", params={"target_chembl_id": tid, "limit": 20})
+            resp = await http.get(f"{CHEMBL_BASE}/mechanism.json",
+                                  params={"target_chembl_id": tid, "limit": ALT_MECH_LIMIT})
             resp.raise_for_status()
             for m in resp.json().get("mechanisms", []):
                 mid = m.get("molecule_chembl_id", "")
@@ -1118,13 +1382,47 @@ async def biomed_find_alternatives(drug_name: str) -> str:
     if failed_targets:
         lines.append(f"⚠️ {failed_targets} célpont lekérdezése nem sikerült, a lista hiányos lehet.\n")
 
+    # A mechanizmus-rekordok többsége kutatási vegyület: a molekula adataiból (név, fejlesztési fázis)
+    # csak az engedélyezett gyógyszereket (4. fázis) tartjuk meg.
+    details: dict = {}
     if alts:
-        lines.append(f"### Azonos célpontú molekulák ({len(alts)})\n")
-        for a in alts[:15]:
+        try:
+            ids = ",".join(a["molecule_chembl_id"] for a in alts)
+            resp = await http.get(f"{CHEMBL_BASE}/molecule.json",
+                                  params={"molecule_chembl_id__in": ids, "limit": len(alts)})
+            resp.raise_for_status()
+            details = {m["molecule_chembl_id"]: m for m in resp.json().get("molecules", [])
+                       if m.get("molecule_chembl_id")}
+        except Exception as e:
+            logger.warning("ChEMBL molekula-adatok: %s", type(e).__name__)
+
+    if alts and details:
+        approved = [a for a in alts if _max_phase(details.get(a["molecule_chembl_id"], {})) >= 4]
+        excluded = len(alts) - len(approved)
+        if approved:
+            lines.append(f"### Azonos célpontú engedélyezett gyógyszerek ({len(approved)})\n")
+            for a in approved[:ALT_MAX_SHOWN]:
+                d = details[a["molecule_chembl_id"]]
+                name = d.get("pref_name") or a["molecule_chembl_id"]
+                lines.append(f"- **{name}** (`{a['molecule_chembl_id']}`) — "
+                             f"{a.get('mechanism_of_action', 'N/A')} ({a.get('action_type', '')})")
+            if len(approved) > ALT_MAX_SHOWN:
+                lines.append(f"- … és még {len(approved) - ALT_MAX_SHOWN}")
+        else:
+            lines.append("Nem találtam azonos célpontú engedélyezett gyógyszert.")
+        if excluded:
+            lines.append(f"\n*{excluded} további, még nem engedélyezett (kutatási) vegyület kimaradt.*")
+    elif alts:
+        lines.append(f"⚠️ A molekulák nevét és fejlesztési fázisát nem sikerült lekérni, ezért a lista "
+                     f"szűretlen ({len(alts)} molekula, köztük kutatási vegyületek is):\n")
+        for a in alts[:ALT_MAX_SHOWN]:
             lines.append(f"- `{a['molecule_chembl_id']}` — {a.get('mechanism_of_action', 'N/A')} ({a.get('action_type', '')})")
     else:
-        lines.append("Nem találtam alternatív molekulákat.")
+        lines.append("Nem találtam azonos célpontú molekulákat.")
 
+    lines.append("\n*Az azonos célpont nem azonos hatóanyag: ez nem helyettesítő- vagy generikus-lista. Valódi "
+                 "generikumhoz a biomed_rxnorm, biomed_ema_medicines vagy biomed_ogyei_search használható; "
+                 "gyógyszercsere csak orvosi vagy gyógyszerészi döntés.*")
     lines.append(MEDICAL_DISCLAIMER)
     return "\n".join(lines)
 
@@ -1542,10 +1840,10 @@ def _build_landing(lang: str) -> str:
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{'BioMedMCP — Adatokon alapuló diagnózis-segítő és felkészítés az orvosi beszélgetésre' if hu else 'BioMedMCP — Data-Backed Diagnostic Support and Doctor-Visit Preparation'}</title>
-<meta name="description" content="{'A chatbotod adatok nélkül találgat. A BioMedMCP 11 orvosi adatbázissal ruházza fel — diagnózis-segítő, felkészítés az orvosi beszélgetésre, tünetkereső, klinikai vizsgálatok, gyógyszertájékoztató, tudományos irodalom, egy kattintással.' if hu else 'Your chatbot is guessing without data. BioMedMCP equips it with 11 medical databases — diagnostic support, preparation for your doctor visit, symptom lookup, clinical trials, drug info, scientific literature, one click setup.'}">
+<meta name="description" content="{'A chatbotod adatok nélkül találgat. A BioMedMCP 13 orvosi adatbázissal ruházza fel — diagnózis-segítő, felkészítés az orvosi beszélgetésre, tünetkereső, klinikai vizsgálatok, gyógyszertájékoztató, tudományos irodalom, egy kattintással.' if hu else 'Your chatbot is guessing without data. BioMedMCP equips it with 13 medical databases — diagnostic support, preparation for your doctor visit, symptom lookup, clinical trials, drug info, scientific literature, one click setup.'}">
 <meta name="keywords" content="{'gyógyszer kereső, mellékhatások, hatóanyag, orvosi adatbázis, MCP szerver, ChatGPT orvosi, Claude orvosi, informált beteg, OGYÉI, ChEMBL, PubMed' if hu else 'drug search, side effects, active ingredients, medical database, MCP server, ChatGPT medical, Claude medical, informed patient, ChEMBL, PubMed, OpenFDA'}">
 <meta property="og:title" content="BioMedMCP — {'Felkészült páciens asszisztens' if hu else 'Informed Patient Assistant'}">
-<meta property="og:description" content="{'11 orvosi adatbázis a chatbotodban. Diagnózis-segítő és felkészítés az orvosi beszélgetésre, nem találgatás.' if hu else '11 medical databases in your chatbot. Diagnostic support and doctor-visit preparation, not guesswork.'}">
+<meta property="og:description" content="{'13 orvosi adatbázis a chatbotodban. Diagnózis-segítő és felkészítés az orvosi beszélgetésre, nem találgatás.' if hu else '13 medical databases in your chatbot. Diagnostic support and doctor-visit preparation, not guesswork.'}">
 <meta property="og:type" content="website">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1620,7 +1918,7 @@ def _build_landing(lang: str) -> str:
 <div class="hero">
   <h1>BioMedMCP</h1>
   <p class="tagline">{'Adatokon alapuló válaszok a tüneteire. Segít megérteni, mi történhet — kizárni, ami valószínűtlen — és felkészülten menni orvoshoz.' if hu else 'Data-driven answers to your symptoms. Understand what may be happening — rule out what is unlikely — and see your doctor prepared.'}</p>
-  <p class="sub">{'Ha egészségügyi kérdésünk van, egyre gyakrabban fordulunk chatbotokhoz. De a chatbot önmagában — adatok nélkül — találgat. A BioMedMCP 11 orvosi adatbázissal és a legfrissebb kutatásokkal ruházza fel a Claude-ot vagy ChatGPT-t: a chatbot így már képes adatokon alapuló diagnózis-kezdeményt adni, a tüneteket valódi klinikai evidenciával összevetni, kizárni a valószínűtlen eseteket, és segíteni Önt felkészülten, a helyes kérdésekkel menni orvoshoz.' if hu else 'When health questions arise, we increasingly turn to AI chatbots. But chatbots alone — without data — are just guessing. BioMedMCP equips Claude or ChatGPT with 11 biomedical databases and the latest research: your chatbot can now provide data-backed diagnostic leads, match symptoms against real clinical evidence, rule out unlikely conditions, and help you walk into your appointment prepared with the right questions.'}</p>
+  <p class="sub">{'Ha egészségügyi kérdésünk van, egyre gyakrabban fordulunk chatbotokhoz. De a chatbot önmagában — adatok nélkül — találgat. A BioMedMCP 13 orvosi adatbázissal és a legfrissebb kutatásokkal ruházza fel a Claude-ot vagy ChatGPT-t: a chatbot így már képes adatokon alapuló diagnózis-kezdeményt adni, a tüneteket valódi klinikai evidenciával összevetni, kizárni a valószínűtlen eseteket, és segíteni Önt felkészülten, a helyes kérdésekkel menni orvoshoz.' if hu else 'When health questions arise, we increasingly turn to AI chatbots. But chatbots alone — without data — are just guessing. BioMedMCP equips Claude or ChatGPT with 13 biomedical databases and the latest research: your chatbot can now provide data-backed diagnostic leads, match symptoms against real clinical evidence, rule out unlikely conditions, and help you walk into your appointment prepared with the right questions.'}</p>
   <div class="badges">
     <span>ChEMBL</span>
     <span>Europe PMC</span>
@@ -1683,16 +1981,19 @@ def _build_landing(lang: str) -> str:
 </div>
 
 <div class="tools">
-  <h2>{'Elérhető eszközök (16)' if hu else 'Available tools (16)'}</h2>  <p class="tools-intro">{'Gyógyszerek, hatóanyagok, mellékhatások, fehérjék, betegségek, tudományos cikkek — minden elérhető egyetlen AI-felületen.' if hu else 'Drugs, compounds, side effects, proteins, diseases, scientific papers — all accessible through a single AI interface.'}</p>
+  <h2>{'Elérhető eszközök (18)' if hu else 'Available tools (18)'}</h2>
+  <p class="tools-intro">{'Gyógyszerek, hatóanyagok, mellékhatások, fehérjék, betegségek, tudományos cikkek — minden elérhető egyetlen AI-felületen.' if hu else 'Drugs, compounds, side effects, proteins, diseases, scientific papers — all accessible through a single AI interface.'}</p>
   <table>
     <tr><th>{'Eszköz' if hu else 'Tool'}</th><th>{'Leírás' if hu else 'Description'}</th></tr>
     <tr><td colspan="2" class="cat">{'💊 Gyógyszerek' if hu else '💊 Drugs'}</td></tr>
     <tr><td>biomed_search_drug</td><td>{'Gyógyszer/hatóanyag keresés (ChEMBL)' if hu else 'Drug/compound search (ChEMBL)'}</td></tr>
     <tr><td>biomed_drug_mechanisms</td><td>{'Hatásmechanizmus részletek' if hu else 'Mechanism of action details'}</td></tr>
-    <tr><td>biomed_find_alternatives</td><td>{'Generikus alternatívák keresése' if hu else 'Find generic alternatives'}</td></tr>
+    <tr><td>biomed_rxnorm</td><td>{'Gyógyszernév-normalizálás, osztályok (RxNorm)' if hu else 'Drug name normalisation and classes (RxNorm)'}</td></tr>
+    <tr><td>biomed_find_alternatives</td><td>{'Azonos célpontú engedélyezett gyógyszerek (nem helyettesítő)' if hu else 'Approved drugs with the same target (not substitutes)'}</td></tr>
     <tr><td>biomed_drug_info</td><td>{'Indikációk, visszavonás (Open Targets)' if hu else 'Indications, withdrawals (Open Targets)'}</td></tr>
     <tr><td>biomed_drug_adverse_events</td><td>{'Mellékhatás-statisztikák (FDA)' if hu else 'Adverse event statistics (FDA FAERS)'}</td></tr>
     <tr><td>biomed_drug_label</td><td>{'Javallat, ellenjavallat, kölcsönhatások (FDA-címke)' if hu else 'Indications, contraindications, interactions (FDA label)'}</td></tr>
+    <tr><td>biomed_pubchem</td><td>{'Kémiai adatok, GHS-besorolás (PubChem)' if hu else 'Chemical data, GHS classification (PubChem)'}</td></tr>
     <tr><td colspan="2" class="cat">{'🇭🇺 Magyar adatbázis' if hu else '🇭🇺 Hungarian database'}</td></tr>
     <tr><td>biomed_ogyei_search</td><td>{'OGYÉI gyógyszeradatbázis keresés' if hu else 'OGYÉI drug registry search (Hungary)'}</td></tr>
     <tr><td>biomed_ogyei_details</td><td>{'OGYÉI részletes adatlap' if hu else 'OGYÉI detailed drug page'}</td></tr>
@@ -1703,9 +2004,9 @@ def _build_landing(lang: str) -> str:
     <tr><td colspan="2" class="cat">{'📚 Irodalom & betegség' if hu else '📚 Literature & disease'}</td></tr>
     <tr><td>biomed_symptom_search</td><td>{'Tünetek alapján betegségek (HPO, főként ritka betegségek)' if hu else 'Diseases by symptoms (HPO, mainly rare diseases)'}</td></tr>
     <tr><td>biomed_search_literature</td><td>{'30M+ tudományos cikk (Europe PMC)' if hu else '30M+ scientific papers (Europe PMC)'}</td></tr>
-    <tr><td>biomed_pubchem</td><td>{'Kémiai adatok, GHS-besorolás (PubChem)' if hu else 'Chemical data, GHS classification (PubChem)'}</td></tr>
     <tr><td>biomed_clinical_trials</td><td>{'Klinikai vizsgálatok (ClinicalTrials.gov)' if hu else 'Clinical trials (ClinicalTrials.gov)'}</td></tr>
     <tr><td>biomed_disease_info</td><td>{'Betegség-célpont asszociációk' if hu else 'Disease-target associations'}</td></tr>
+    <tr><td>biomed_health_topics</td><td>{'Közérthető betegtájékoztatás (MedlinePlus)' if hu else 'Plain-language health information (MedlinePlus)'}</td></tr>
   </table>
 </div>
 

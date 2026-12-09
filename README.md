@@ -1,22 +1,24 @@
 # BioMedMCP — Data-Backed Diagnostic Support and Doctor-Visit Preparation in Your AI Chatbot
 
-> Your chatbot is guessing without data. BioMedMCP equips it with 11 medical databases — diagnostic support, preparation for your doctor visit, symptom lookup, clinical trials, drug info, scientific literature, one click setup.
+> Your chatbot is guessing without data. BioMedMCP equips it with 13 medical databases — diagnostic support, preparation for your doctor visit, symptom lookup, clinical trials, drug info, scientific literature, one click setup.
 
 **⚕️ Informational tool. Supports medical consultation, does not replace it.**
 
 ## The Problem
 
-When health questions arise, we turn to AI chatbots. But chatbots alone — without data — are just guessing. BioMedMCP equips Claude or ChatGPT with 11 biomedical databases and the latest research: your chatbot can now provide data-backed diagnostic leads, match symptoms against real clinical evidence, rule out unlikely conditions, and help you walk into your appointment prepared with the right questions.
+When health questions arise, we turn to AI chatbots. But chatbots alone — without data — are just guessing. BioMedMCP equips Claude or ChatGPT with 13 biomedical databases and the latest research: your chatbot can now provide data-backed diagnostic leads, match symptoms against real clinical evidence, rule out unlikely conditions, and help you walk into your appointment prepared with the right questions.
 
 ## Data Sources
 
 | Source | What it provides |
 |--------|-----------------|
 | **ChEMBL** (EMBL-EBI) | Drugs, compounds, mechanisms, targets |
+| **RxNorm / RxClass** (US NIH/NLM) | Drug name normalisation, ATC and pharmacologic classes |
 | **Europe PMC** (EMBL-EBI) | 30M+ scientific papers (PubMed, PMC, preprints) |
 | **UniProt** (EMBL-EBI) | Protein info, functions, disease associations |
 | **EMA** (European Medicines Agency) | Centrally authorised EU medicines |
 | **AlphaFold DB** (DeepMind) | 241M predicted protein structures |
+| **MedlinePlus** (NIH/NLM) | Plain-language health topics (English, Spanish) |
 | **Open Targets** (EMBL-EBI/Sanger) | Disease-target associations, drug evidence |
 | **OpenFDA** (US FDA) | Adverse event reports (FAERS), drug labels |
 | **ClinicalTrials.gov** (US NIH/NLM) | Clinical trials worldwide |
@@ -24,11 +26,12 @@ When health questions arise, we turn to AI chatbots. But chatbots alone — with
 | **HPO** (Monarch Initiative / JAX) | Symptom → disease annotations (mainly rare diseases) |
 | **PubChem** (US NIH/NLM) | Chemical data, GHS hazard classification |
 
-## Tools (16)
+## Tools (18)
 ### Drugs
 - `biomed_search_drug` — Drug/compound search (ChEMBL)
 - `biomed_drug_mechanisms` — Mechanism of action details
-- `biomed_find_alternatives` — Find generic alternatives (same target)
+- `biomed_find_alternatives` — Approved drugs with the same target (not substitutes or generics)
+- `biomed_rxnorm` — Drug name normalisation, ingredients, ATC and pharmacologic classes (RxNorm)
 - `biomed_drug_info` — Indications, withdrawals (Open Targets)
 - `biomed_drug_adverse_events` — Adverse event statistics (FDA FAERS)
 - `biomed_drug_label` — Indications, contraindications, drug interactions (FDA label)
@@ -44,6 +47,7 @@ When health questions arise, we turn to AI chatbots. But chatbots alone — with
 - `biomed_protein_structure` — AlphaFold 3D structure + confidence
 
 ### Literature & disease
+- `biomed_health_topics` — Plain-language health information (MedlinePlus)
 - `biomed_search_literature` — 30M+ scientific papers (Europe PMC)
 - `biomed_clinical_trials` — Clinical trials by condition, drug and country (ClinicalTrials.gov)
 - `biomed_disease_info` — Disease-target associations (Open Targets)
@@ -89,7 +93,7 @@ Tests: `pip install -r requirements-dev.txt && pytest -q`.
 **"My doctor prescribed omeprazole. What is it? Are there alternatives?"**
 1. `biomed_search_drug` → compound info from ChEMBL
 2. `biomed_drug_mechanisms` → proton pump inhibitor mechanism
-3. `biomed_find_alternatives` → same-target generics
+3. `biomed_find_alternatives` → approved drugs with the same target
 4. `biomed_drug_adverse_events` → side effect profile
 
 **"I have these symptoms — what could it be?"**
@@ -105,23 +109,25 @@ This tool is for informational purposes only. It does not constitute medical adv
 
 # BioMedMCP — Adatokon alapuló diagnózis-segítő és felkészítés az orvosi beszélgetésre, a chatbotodban
 
-> A chatbotod adatok nélkül találgat. A BioMedMCP 11 orvosi adatbázissal ruházza fel — diagnózis-segítő, felkészítés az orvosi beszélgetésre, tünetkereső, klinikai vizsgálatok, gyógyszertájékoztató, tudományos irodalom, egy kattintással.
+> A chatbotod adatok nélkül találgat. A BioMedMCP 13 orvosi adatbázissal ruházza fel — diagnózis-segítő, felkészítés az orvosi beszélgetésre, tünetkereső, klinikai vizsgálatok, gyógyszertájékoztató, tudományos irodalom, egy kattintással.
 
 **⚕️ Tájékoztató jellegű eszköz. Az orvosi konzultációt segíti, nem helyettesíti.**
 
 ## A probléma
 
-Ha egészségügyi kérdésünk van, egyre gyakrabban fordulunk chatbotokhoz. De a chatbot önmagában — adatok nélkül — találgat. A BioMedMCP 11 orvosi adatbázissal és a legfrissebb kutatásokkal ruházza fel a Claude-ot vagy ChatGPT-t: a chatbot így már képes adatokon alapuló diagnózis-kezdeményt adni, a tüneteket valódi klinikai evidenciával összevetni, kizárni a valószínűtlen eseteket, és segíteni Önt felkészülten, a helyes kérdésekkel menni orvoshoz.
+Ha egészségügyi kérdésünk van, egyre gyakrabban fordulunk chatbotokhoz. De a chatbot önmagában — adatok nélkül — találgat. A BioMedMCP 13 orvosi adatbázissal és a legfrissebb kutatásokkal ruházza fel a Claude-ot vagy ChatGPT-t: a chatbot így már képes adatokon alapuló diagnózis-kezdeményt adni, a tüneteket valódi klinikai evidenciával összevetni, kizárni a valószínűtlen eseteket, és segíteni Önt felkészülten, a helyes kérdésekkel menni orvoshoz.
 
 ## Adatforrások
 
 | Forrás | Mit ad? |
 |--------|---------|
 | **ChEMBL** (EMBL-EBI) | Gyógyszerek, hatóanyagok, mechanizmusok, célpontok |
+| **RxNorm / RxClass** (US NIH/NLM) | Gyógyszernév-normalizálás, ATC- és farmakológiai osztályok |
 | **Europe PMC** (EMBL-EBI) | 30M+ tudományos cikk (PubMed, PMC, preprintek) |
 | **UniProt** (EMBL-EBI) | Fehérje információk, funkciók, betegség-asszociációk |
 | **EMA** (Európai Gyógyszerügynökség) | Központilag engedélyezett EU-s gyógyszerek |
 | **AlphaFold DB** (DeepMind) | 241M prediktált fehérjeszerkezet |
+| **MedlinePlus** (NIH/NLM) | Közérthető egészségügyi tájékoztatás (angol, spanyol) |
 | **Open Targets** (EMBL-EBI/Sanger) | Betegség-célpont asszociációk, gyógyszer evidencia |
 | **OpenFDA** (US FDA) | Mellékhatás-jelentések (FAERS), gyógyszer-címkék |
 | **ClinicalTrials.gov** (US NIH/NLM) | Klinikai vizsgálatok világszerte |
@@ -129,11 +135,12 @@ Ha egészségügyi kérdésünk van, egyre gyakrabban fordulunk chatbotokhoz. De
 | **HPO** (Monarch Initiative / JAX) | Tünet → betegség annotációk (főként ritka betegségek) |
 | **PubChem** (US NIH/NLM) | Kémiai adatok, GHS veszélyességi besorolás |
 
-## Eszközök (16)
+## Eszközök (18)
 ### Gyógyszerek
 - `biomed_search_drug` — Gyógyszer/hatóanyag keresés (ChEMBL)
 - `biomed_drug_mechanisms` — Hatásmechanizmus részletek
-- `biomed_find_alternatives` — Generikus alternatívák keresése
+- `biomed_find_alternatives` — Azonos célpontú engedélyezett gyógyszerek (nem helyettesítő vagy generikum)
+- `biomed_rxnorm` — Gyógyszernév-normalizálás, hatóanyag, ATC- és farmakológiai osztályok (RxNorm)
 - `biomed_drug_info` — Indikációk, visszavonás (Open Targets)
 - `biomed_drug_adverse_events` — Mellékhatás-statisztikák (FDA FAERS)
 - `biomed_drug_label` — Javallat, ellenjavallat, gyógyszer-kölcsönhatások (FDA-címke)
@@ -149,6 +156,7 @@ Ha egészségügyi kérdésünk van, egyre gyakrabban fordulunk chatbotokhoz. De
 - `biomed_protein_structure` — AlphaFold 3D struktúra
 
 ### Irodalom & betegség
+- `biomed_health_topics` — Közérthető betegtájékoztatás (MedlinePlus)
 - `biomed_search_literature` — 30M+ tudományos cikk (Europe PMC)
 - `biomed_clinical_trials` — Klinikai vizsgálatok betegség, gyógyszer és ország szerint (ClinicalTrials.gov)
 - `biomed_disease_info` — Betegség-célpont asszociációk
@@ -159,7 +167,7 @@ Ha egészségügyi kérdésünk van, egyre gyakrabban fordulunk chatbotokhoz. De
 **"Anyának felírták az omeprazole-t. Mi ez? Van alternatíva?"**
 1. `biomed_search_drug` → hatóanyag info
 2. `biomed_drug_mechanisms` → protonpumpa-gátló mechanizmus
-3. `biomed_find_alternatives` → azonos célpontú generikusok
+3. `biomed_find_alternatives` → azonos célpontú engedélyezett gyógyszerek
 4. `biomed_drug_adverse_events` → mellékhatás-profil
 
 **"Ezek a tüneteim vannak — mi lehet ez?"**
