@@ -20,6 +20,7 @@ import re
 import json
 import time
 import asyncio
+import html
 import logging
 from collections import OrderedDict
 import httpx
@@ -301,6 +302,178 @@ async def biomed_drug_mechanisms(chembl_id: str) -> str:
             lines.append(f"- **Megjegyzés**: {m['mechanism_comment']}")
         lines.append("")
 
+    lines.append(MEDICAL_DISCLAIMER)
+    return "\n".join(lines)
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# TOOL 15: biomed_ema_medicines — EMA (Európai Gyógyszerügynökség) gyógyszerlista
+# ═══════════════════════════════════════════════════════════════════════════════
+
+EMA_URL = "https://www.ema.europa.eu/en/documents/report/medicines-output-medicines_json-report_en.json"
+EMA_TTL = 24 * 3600.0     # az EMA napi frissítésű listáját legfeljebb naponta töltjük le
+EMA_TIMEOUT = 90.0        # a lista ~7 MB
+EMA_STATUS_FILTERS = {
+    "authorised": {"Authorised"},
+    "withdrawn": {"Withdrawn", "Lapsed", "Application withdrawn"},
+    "refused": {"Refused"},
+    "all": None,
+}
+EMA_KINDS = ("any", "generic", "biosimilar", "orphan")
+EMA_STATUS_HU = {
+    "Authorised": "🟢 Engedélyezett", "Withdrawn": "🔴 Kivonva", "Lapsed": "🔴 Lejárt",
+    "Application withdrawn": "⚪ Kérelem visszavonva", "Refused": "🔴 Elutasítva", "Opinion": "🟡 Vélemény kiadva",
+}
+
+_ema_cache: dict = {"at": 0.0, "rows": None}
+_ema_lock = asyncio.Lock()
+
+
+def _ema_clean(text) -> str:
+    """HTML-maradékok (&nbsp;, címkék) eltávolítása, szóközök tömörítése."""
+    text = re.sub(r"<[^>]+>", " ", html.unescape(str(text or "")))
+    return re.sub(r"\s+", " ", text.replace("\xa0", " ")).strip()
+
+
+def _ema_date(value) -> str:
+    """'22/08/2024' → '2024-08-22' (ismeretlen formátumnál az eredeti)."""
+    m = re.fullmatch(r"(\d{2})/(\d{2})/(\d{4})", str(value or "").strip())
+    return f"{m.group(3)}-{m.group(2)}-{m.group(1)}" if m else str(value or "").strip()
+
+
+def _ema_prepare(rec: dict) -> dict:
+    """A rekordból csak a használt mezők, előre kisbetűsített keresőmezőkkel."""
+    g = lambda k: str(rec.get(k) or "").strip()
+    substance = "; ".join(dict.fromkeys(x for x in (g("international_non_proprietary_name_common_name"),
+                                                    g("active_substance")) if x))
+    return {
+        "name": g("name_of_medicine"), "status": g("medicine_status"), "substance": substance,
+        "atc": g("atc_code_human"), "area": g("therapeutic_area_mesh").replace(";", ", "),
+        "group": g("pharmacotherapeutic_group_human"), "holder": g("marketing_authorisation_developer_applicant_holder"),
+        "date": _ema_date(rec.get("marketing_authorisation_date")), "url": g("medicine_url"),
+        "number": g("ema_product_number"), "indication": _ema_clean(rec.get("therapeutic_indication")),
+        "flags": {k: g(k) == "Yes" for k in ("generic", "biosimilar", "orphan_medicine", "conditional_approval",
+                                              "additional_monitoring", "accelerated_assessment")},
+        "_name": g("name_of_medicine").lower(), "_substance": substance.lower(), "_atc": g("atc_code_human").lower(),
+        "_area": (g("therapeutic_area_mesh") + " " + g("pharmacotherapeutic_group_human")).lower(),
+        "_indication": _ema_clean(rec.get("therapeutic_indication")).lower(),
+    }
+
+
+async def _ema_rows(http: httpx.AsyncClient) -> list:
+    """Az EMA humán gyógyszerlistája; 24 óráig gyorsítótárazva, hiba esetén a régi példányt adja."""
+    async with _ema_lock:
+        if _ema_cache["rows"] is not None and _now() - _ema_cache["at"] < EMA_TTL:
+            return _ema_cache["rows"]
+        try:
+            resp = await http.get(EMA_URL, timeout=EMA_TIMEOUT)
+            resp.raise_for_status()
+            data = resp.json().get("data") or []
+            rows = [_ema_prepare(r) for r in data if str(r.get("category") or "").lower() == "human"]
+            if not rows:
+                raise ValueError("üres EMA-lista")
+        except Exception:
+            if _ema_cache["rows"] is not None:
+                logger.warning("EMA-lista frissítése nem sikerült, a régi példányt használjuk")
+                return _ema_cache["rows"]
+            raise
+        _ema_cache.update(at=_now(), rows=rows)
+        return rows
+
+
+def _ema_score(row: dict, query: str, tokens: list):
+    """Találati szint (kisebb a jobb), vagy None, ha a sor nem illik a kereséshez."""
+    if all(t in row["_name"] for t in tokens):
+        return 0 if row["_name"] == query else 1
+    if all(t in row["_substance"] for t in tokens):
+        return 0 if query in [s.strip() for s in row["_substance"].split(";")] else 1
+    if len(tokens) == 1 and row["_atc"].startswith(query):
+        return 2
+    if all(t in row["_area"] for t in tokens):
+        return 3
+    if all(t in row["_indication"] for t in tokens):
+        return 4
+    return None
+
+
+@mcp.tool()
+async def biomed_ema_medicines(query: str, status: str = "authorised", kind: str = "any", limit: int = 5) -> str:
+    """Az Európai Gyógyszerügynökség (EMA) által központilag engedélyezett humán gyógyszerek keresése.
+
+    Keresés márkanévre, hatóanyagra, ATC-kódra, terápiás területre vagy javallatra. Csak az EU-ban
+    központi eljárással engedélyezett készítményeket tartalmazza; a nemzeti eljárással engedélyezett
+    (pl. sok magyar generikum) gyógyszerekhez az OGYÉI-tooljait használja.
+
+    Args:
+        query: Név, hatóanyag, ATC-kód vagy betegség angolul (pl. 'ustekinumab', 'L04AC', 'psoriasis')
+        status: 'authorised' (default), 'withdrawn' (kivont, lejárt), 'refused' vagy 'all'
+        kind: 'any' (default), 'generic', 'biosimilar' vagy 'orphan' (ritka betegségek gyógyszere)
+        limit: Max találatok (1-10, default: 5)
+    """
+    query = str(query or "").strip().lower()[:100]
+    tokens = query.split()
+    status, kind = str(status).strip().lower(), str(kind).strip().lower()
+    if len(query) < 2:
+        return "❌ EMA: Adjon meg legalább 2 karaktert (név, hatóanyag, ATC-kód vagy betegség angolul)."
+    if status not in EMA_STATUS_FILTERS:
+        return "❌ EMA: ismeretlen státusz. Lehetséges értékek: " + ", ".join(EMA_STATUS_FILTERS) + "."
+    if kind not in EMA_KINDS:
+        return "❌ EMA: ismeretlen típus. Lehetséges értékek: " + ", ".join(EMA_KINDS) + "."
+
+    try:
+        rows = await _ema_rows(_http())
+    except Exception as e:
+        return _err(e, "EMA")
+
+    allowed = EMA_STATUS_FILTERS[status]
+    flag = {"generic": "generic", "biosimilar": "biosimilar", "orphan": "orphan_medicine"}.get(kind)
+    hits = []
+    for row in rows:
+        if allowed is not None and row["status"] not in allowed:
+            continue
+        if flag and not row["flags"][flag]:
+            continue
+        score = _ema_score(row, query, tokens)
+        if score is not None:
+            hits.append((score, row["status"] != "Authorised", row["name"].lower(), row))
+    hits.sort(key=lambda h: h[:3])
+
+    if not hits:
+        return f"Nincs találat a(z) '{query}' keresésre az EMA központilag engedélyezett gyógyszerei között ({status})."
+
+    shown = hits[:_clamp(limit, 1, 10)]
+    lines = [f"## 🇪🇺 EMA gyógyszerek: '{query}'",
+             f"*{len(hits)} találat ({status}), {len(shown)} megjelenítve*\n"]
+    badges = (("generic", "generikum"), ("biosimilar", "biosimilar"), ("orphan_medicine", "ritka betegség"),
+              ("conditional_approval", "feltételes engedély"), ("additional_monitoring", "▼ fokozott megfigyelés"),
+              ("accelerated_assessment", "gyorsított értékelés"))
+    for _, _, _, r in shown:
+        title = f"[{r['name']}]({r['url']})" if r["url"] else r["name"]
+        lines.append(f"### {title}")
+        lines.append(f"- {EMA_STATUS_HU.get(r['status'], r['status'] or 'N/A')}"
+                     + (f" · engedély: {r['date']}" if r["date"] else "")
+                     + (f" · `{r['number']}`" if r["number"] else ""))
+        if r["substance"]:
+            lines.append(f"- **Hatóanyag**: {r['substance']}")
+        if r["atc"]:
+            lines.append(f"- **ATC**: {r['atc']}" + (f" ({r['group']})" if r["group"] else ""))
+        if r["area"]:
+            lines.append(f"- **Terápiás terület**: {r['area']}")
+        if r["holder"]:
+            lines.append(f"- **Forgalombahozatali engedély jogosultja**: {r['holder']}")
+        tags = [label for key, label in badges if r["flags"][key]]
+        if tags:
+            lines.append(f"- {' · '.join(tags)}")
+        ind = r["indication"]
+        if len(ind) > 400:
+            ind = ind[:400].rsplit(" ", 1)[0].rstrip(".,;: ") + " …"
+        if ind:
+            lines.append(f"\n> {ind}")
+        lines.append("")
+
+    lines.append("*Csak az EMA által központilag engedélyezett humán gyógyszerek; a nemzeti eljárással engedélyezettek "
+                 "(pl. sok magyar generikum) az OGYÉI-ban keresendők. Forrás: Európai Gyógyszerügynökség (EMA), "
+                 "az adatok forrásmegjelöléssel szabadon felhasználhatók.*")
     lines.append(MEDICAL_DISCLAIMER)
     return "\n".join(lines)
 
@@ -1095,7 +1268,7 @@ def _build_landing(lang: str) -> str:
 </div>
 
 <div class="tools">
-  <h2>{'Elérhető eszközök (11)' if hu else 'Available tools (11)'}</h2>
+  <h2>{'Elérhető eszközök (12)' if hu else 'Available tools (12)'}</h2>
   <p class="tools-intro">{'Gyógyszerek, hatóanyagok, mellékhatások, fehérjék, betegségek, tudományos cikkek — minden elérhető egyetlen AI-felületen.' if hu else 'Drugs, compounds, side effects, proteins, diseases, scientific papers — all accessible through a single AI interface.'}</p>
   <table>
     <tr><th>{'Eszköz' if hu else 'Tool'}</th><th>{'Leírás' if hu else 'Description'}</th></tr>
@@ -1108,6 +1281,7 @@ def _build_landing(lang: str) -> str:
     <tr><td colspan="2" class="cat">{'🇭🇺 Magyar adatbázis' if hu else '🇭🇺 Hungarian database'}</td></tr>
     <tr><td>biomed_ogyei_search</td><td>{'OGYÉI gyógyszeradatbázis keresés' if hu else 'OGYÉI drug registry search (Hungary)'}</td></tr>
     <tr><td>biomed_ogyei_details</td><td>{'OGYÉI részletes adatlap' if hu else 'OGYÉI detailed drug page'}</td></tr>
+    <tr><td>biomed_ema_medicines</td><td>{'EU-ban központilag engedélyezett gyógyszerek (EMA)' if hu else 'Centrally authorised EU medicines (EMA)'}</td></tr>
     <tr><td colspan="2" class="cat">{'🧬 Fehérje & struktúra' if hu else '🧬 Protein & structure'}</td></tr>
     <tr><td>biomed_protein_info</td><td>{'Fehérje keresés, funkció (UniProt)' if hu else 'Protein search, function (UniProt)'}</td></tr>
     <tr><td>biomed_protein_structure</td><td>{'AlphaFold 3D struktúra' if hu else 'AlphaFold 3D structure'}</td></tr>

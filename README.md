@@ -15,12 +15,13 @@ When health questions arise, we turn to AI chatbots. But chatbots alone — with
 | **ChEMBL** (EMBL-EBI) | Drugs, compounds, mechanisms, targets |
 | **Europe PMC** (EMBL-EBI) | 30M+ scientific papers (PubMed, PMC, preprints) |
 | **UniProt** (EMBL-EBI) | Protein info, functions, disease associations |
+| **EMA** (European Medicines Agency) | Centrally authorised EU medicines |
 | **AlphaFold DB** (DeepMind) | 241M predicted protein structures |
 | **Open Targets** (EMBL-EBI/Sanger) | Disease-target associations, drug evidence |
 | **OpenFDA** (US FDA) | Adverse event reports (FAERS) |
 | **OGYÉI** (Hungary) | Hungarian drug registry |
 
-## Tools (11)
+## Tools (12)
 
 ### Drugs
 - `biomed_search_drug` — Drug/compound search (ChEMBL)
@@ -32,6 +33,7 @@ When health questions arise, we turn to AI chatbots. But chatbots alone — with
 ### Hungarian database
 - `biomed_ogyei_search` — OGYÉI drug registry search
 - `biomed_ogyei_details` — OGYÉI detailed drug page
+- `biomed_ema_medicines` — Centrally authorised EU medicines (EMA)
 
 ### Protein & structure
 - `biomed_protein_info` — Protein search, function (UniProt)
@@ -112,12 +114,13 @@ Ha egészségügyi kérdésünk van, egyre gyakrabban fordulunk chatbotokhoz. De
 | **ChEMBL** (EMBL-EBI) | Gyógyszerek, hatóanyagok, mechanizmusok, célpontok |
 | **Europe PMC** (EMBL-EBI) | 30M+ tudományos cikk (PubMed, PMC, preprintek) |
 | **UniProt** (EMBL-EBI) | Fehérje információk, funkciók, betegség-asszociációk |
+| **EMA** (Európai Gyógyszerügynökség) | Központilag engedélyezett EU-s gyógyszerek |
 | **AlphaFold DB** (DeepMind) | 241M prediktált fehérjeszerkezet |
 | **Open Targets** (EMBL-EBI/Sanger) | Betegség-célpont asszociációk, gyógyszer evidencia |
 | **OpenFDA** (US FDA) | Mellékhatás-jelentések (FAERS) |
 | **OGYÉI** (Magyarország) | Magyar gyógyszeradatbázis |
 
-## Eszközök (11)
+## Eszközök (12)
 
 ### Gyógyszerek
 - `biomed_search_drug` — Gyógyszer/hatóanyag keresés (ChEMBL)
@@ -129,6 +132,7 @@ Ha egészségügyi kérdésünk van, egyre gyakrabban fordulunk chatbotokhoz. De
 ### Magyar adatbázis
 - `biomed_ogyei_search` — OGYÉI gyógyszeradatbázis keresés
 - `biomed_ogyei_details` — OGYÉI részletes adatlap
+- `biomed_ema_medicines` — EU-ban központilag engedélyezett gyógyszerek (EMA)
 
 ### Fehérje & struktúra
 - `biomed_protein_info` — Fehérje keresés, funkció (UniProt)
