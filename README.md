@@ -1,12 +1,12 @@
 # BioMedMCP — Data-Backed Diagnostic Support and Doctor-Visit Preparation in Your AI Chatbot
 
-> Your chatbot is guessing without data. BioMedMCP equips it with 13 medical databases — diagnostic support, preparation for your doctor visit, symptom lookup, clinical trials, drug info, scientific literature, one click setup.
+> Your chatbot is guessing without data. BioMedMCP equips it with 16 medical databases — diagnostic support, preparation for your doctor visit, symptom lookup, clinical trials, drug info, scientific literature, one click setup.
 
 **⚕️ Informational tool. Supports medical consultation, does not replace it.**
 
 ## The Problem
 
-When health questions arise, we turn to AI chatbots. But chatbots alone — without data — are just guessing. BioMedMCP equips Claude or ChatGPT with 13 biomedical databases and the latest research: your chatbot can now provide data-backed diagnostic leads, match symptoms against real clinical evidence, rule out unlikely conditions, and help you walk into your appointment prepared with the right questions.
+When health questions arise, we turn to AI chatbots. But chatbots alone — without data — are just guessing. BioMedMCP equips Claude or ChatGPT with 16 biomedical databases and the latest research: your chatbot can now provide data-backed diagnostic leads, match symptoms against real clinical evidence, rule out unlikely conditions, and help you walk into your appointment prepared with the right questions.
 
 ## Data Sources
 
@@ -20,13 +20,16 @@ When health questions arise, we turn to AI chatbots. But chatbots alone — with
 | **AlphaFold DB** (DeepMind) | 241M predicted protein structures |
 | **MedlinePlus** (NIH/NLM) | Plain-language health topics (English, Spanish) |
 | **Open Targets** (EMBL-EBI/Sanger) | Disease-target associations, drug evidence |
-| **OpenFDA** (US FDA) | Adverse event reports (FAERS), drug labels |
+| **OpenFDA** (US FDA) | Adverse event reports (FAERS), drug labels, recalls |
 | **ClinicalTrials.gov** (US NIH/NLM) | Clinical trials worldwide |
 | **OGYÉI** (Hungary) | Hungarian drug registry |
 | **HPO** (Monarch Initiative / JAX) | Symptom → disease annotations (mainly rare diseases) |
 | **PubChem** (US NIH/NLM) | Chemical data, GHS hazard classification |
+| **ClinPGx / PharmGKB** (CC BY-SA 4.0) | Pharmacogenetic guidelines and label annotations |
+| **Orphanet / Orphadata** (INSERM, CC BY 4.0) | Rare diseases: definition, inheritance, prevalence, symptoms |
+| **ClinVar** (NCBI) | Clinical significance of genetic variants |
 
-## Tools (18)
+## Tools (22)
 ### Drugs
 - `biomed_search_drug` — Drug/compound search (ChEMBL)
 - `biomed_drug_mechanisms` — Mechanism of action details
@@ -35,6 +38,8 @@ When health questions arise, we turn to AI chatbots. But chatbots alone — with
 - `biomed_drug_info` — Indications, withdrawals (Open Targets)
 - `biomed_drug_adverse_events` — Adverse event statistics (FDA FAERS)
 - `biomed_drug_label` — Indications, contraindications, drug interactions (FDA label)
+- `biomed_drug_recalls` — Drug recalls by name, with affected lots (FDA, US market)
+- `biomed_pharmacogenetics` — Which genes affect a drug: CPIC/DPWG guidelines (ClinPGx)
 - `biomed_pubchem` — Chemical data, synonyms/brand names, GHS hazard classification (PubChem)
 
 ### Hungarian database
@@ -45,6 +50,7 @@ When health questions arise, we turn to AI chatbots. But chatbots alone — with
 ### Protein & structure
 - `biomed_protein_info` — Protein search, function (UniProt)
 - `biomed_protein_structure` — AlphaFold 3D structure + confidence
+- `biomed_clinvar` — Clinical significance of genetic variants by gene, rsID or HGVS (ClinVar)
 
 ### Literature & disease
 - `biomed_health_topics` — Plain-language health information (MedlinePlus)
@@ -52,6 +58,7 @@ When health questions arise, we turn to AI chatbots. But chatbots alone — with
 - `biomed_clinical_trials` — Clinical trials by condition, drug and country (ClinicalTrials.gov)
 - `biomed_disease_info` — Disease-target associations (Open Targets)
 - `biomed_symptom_search` — Diseases by symptoms (Human Phenotype Ontology; mainly rare diseases)
+- `biomed_rare_disease` — Rare disease details by name or ORPHA code (Orphanet)
 
 ## Quick Start
 
@@ -109,13 +116,13 @@ This tool is for informational purposes only. It does not constitute medical adv
 
 # BioMedMCP — Adatokon alapuló diagnózis-segítő és felkészítés az orvosi beszélgetésre, a chatbotodban
 
-> A chatbotod adatok nélkül találgat. A BioMedMCP 13 orvosi adatbázissal ruházza fel — diagnózis-segítő, felkészítés az orvosi beszélgetésre, tünetkereső, klinikai vizsgálatok, gyógyszertájékoztató, tudományos irodalom, egy kattintással.
+> A chatbotod adatok nélkül találgat. A BioMedMCP 16 orvosi adatbázissal ruházza fel — diagnózis-segítő, felkészítés az orvosi beszélgetésre, tünetkereső, klinikai vizsgálatok, gyógyszertájékoztató, tudományos irodalom, egy kattintással.
 
 **⚕️ Tájékoztató jellegű eszköz. Az orvosi konzultációt segíti, nem helyettesíti.**
 
 ## A probléma
 
-Ha egészségügyi kérdésünk van, egyre gyakrabban fordulunk chatbotokhoz. De a chatbot önmagában — adatok nélkül — találgat. A BioMedMCP 13 orvosi adatbázissal és a legfrissebb kutatásokkal ruházza fel a Claude-ot vagy ChatGPT-t: a chatbot így már képes adatokon alapuló diagnózis-kezdeményt adni, a tüneteket valódi klinikai evidenciával összevetni, kizárni a valószínűtlen eseteket, és segíteni Önt felkészülten, a helyes kérdésekkel menni orvoshoz.
+Ha egészségügyi kérdésünk van, egyre gyakrabban fordulunk chatbotokhoz. De a chatbot önmagában — adatok nélkül — találgat. A BioMedMCP 16 orvosi adatbázissal és a legfrissebb kutatásokkal ruházza fel a Claude-ot vagy ChatGPT-t: a chatbot így már képes adatokon alapuló diagnózis-kezdeményt adni, a tüneteket valódi klinikai evidenciával összevetni, kizárni a valószínűtlen eseteket, és segíteni Önt felkészülten, a helyes kérdésekkel menni orvoshoz.
 
 ## Adatforrások
 
@@ -129,13 +136,16 @@ Ha egészségügyi kérdésünk van, egyre gyakrabban fordulunk chatbotokhoz. De
 | **AlphaFold DB** (DeepMind) | 241M prediktált fehérjeszerkezet |
 | **MedlinePlus** (NIH/NLM) | Közérthető egészségügyi tájékoztatás (angol, spanyol) |
 | **Open Targets** (EMBL-EBI/Sanger) | Betegség-célpont asszociációk, gyógyszer evidencia |
-| **OpenFDA** (US FDA) | Mellékhatás-jelentések (FAERS), gyógyszer-címkék |
+| **OpenFDA** (US FDA) | Mellékhatás-jelentések (FAERS), gyógyszer-címkék, visszahívások |
 | **ClinicalTrials.gov** (US NIH/NLM) | Klinikai vizsgálatok világszerte |
 | **OGYÉI** (Magyarország) | Magyar gyógyszeradatbázis |
 | **HPO** (Monarch Initiative / JAX) | Tünet → betegség annotációk (főként ritka betegségek) |
 | **PubChem** (US NIH/NLM) | Kémiai adatok, GHS veszélyességi besorolás |
+| **ClinPGx / PharmGKB** (CC BY-SA 4.0) | Gyógyszergenetikai irányelvek és címke-megjegyzések |
+| **Orphanet / Orphadata** (INSERM, CC BY 4.0) | Ritka betegségek: leírás, öröklődés, előfordulás, tünetek |
+| **ClinVar** (NCBI) | Genetikai variánsok klinikai besorolása |
 
-## Eszközök (18)
+## Eszközök (22)
 ### Gyógyszerek
 - `biomed_search_drug` — Gyógyszer/hatóanyag keresés (ChEMBL)
 - `biomed_drug_mechanisms` — Hatásmechanizmus részletek
@@ -144,6 +154,8 @@ Ha egészségügyi kérdésünk van, egyre gyakrabban fordulunk chatbotokhoz. De
 - `biomed_drug_info` — Indikációk, visszavonás (Open Targets)
 - `biomed_drug_adverse_events` — Mellékhatás-statisztikák (FDA FAERS)
 - `biomed_drug_label` — Javallat, ellenjavallat, gyógyszer-kölcsönhatások (FDA-címke)
+- `biomed_drug_recalls` — Gyógyszer-visszahívások név szerint, érintett tételekkel (FDA, amerikai piac)
+- `biomed_pharmacogenetics` — Mely gének befolyásolják a gyógyszert: CPIC/DPWG ajánlások (ClinPGx)
 - `biomed_pubchem` — Kémiai adatok, szinonimák és márkanevek, GHS veszélyességi besorolás (PubChem)
 
 ### Magyar adatbázis
@@ -154,6 +166,7 @@ Ha egészségügyi kérdésünk van, egyre gyakrabban fordulunk chatbotokhoz. De
 ### Fehérje & struktúra
 - `biomed_protein_info` — Fehérje keresés, funkció (UniProt)
 - `biomed_protein_structure` — AlphaFold 3D struktúra
+- `biomed_clinvar` — Genetikai variánsok besorolása gén, rsID vagy HGVS szerint (ClinVar)
 
 ### Irodalom & betegség
 - `biomed_health_topics` — Közérthető betegtájékoztatás (MedlinePlus)
@@ -161,6 +174,7 @@ Ha egészségügyi kérdésünk van, egyre gyakrabban fordulunk chatbotokhoz. De
 - `biomed_clinical_trials` — Klinikai vizsgálatok betegség, gyógyszer és ország szerint (ClinicalTrials.gov)
 - `biomed_disease_info` — Betegség-célpont asszociációk
 - `biomed_symptom_search` — Betegségek tünetek alapján (Human Phenotype Ontology; főként ritka betegségek)
+- `biomed_rare_disease` — Ritka betegség adatai név vagy ORPHA-kód szerint (Orphanet)
 
 ## Használati példák
 
