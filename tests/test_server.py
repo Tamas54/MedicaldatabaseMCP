@@ -106,3 +106,22 @@ async def test_ogyei_csrf_hiany():
 def test_landing_nyelvek():
     assert "BioMedMCP" in server._build_landing("hu")
     assert "BioMedMCP" in server._build_landing("en")
+
+
+# ─── OGYÉI-részletek: item_id szűrése ────────────────────────────────────────
+
+@respx.mock
+@pytest.mark.parametrize("rossz", ["", "abc", "19165&action=x", "../admin", "1 2", "1" * 11, "19165/../x"])
+async def test_ogyei_details_ervenytelen_item_id(rossz):
+    route = respx.route().mock(return_value=httpx.Response(200, text="<html></html>"))
+    out = await server.biomed_ogyei_details(rossz)
+    assert "Érvénytelen item_id" in out
+    assert not route.called  # kérés ki sem megy
+
+
+@respx.mock
+async def test_ogyei_details_ervenyes_item_id():
+    route = respx.get(f"{server.OGYEI_BASE}/gyogyszeradatbazis&action=show_details&item=19165").mock(
+        return_value=httpx.Response(200, text='<h3 class="gy-content__title">Algoflex</h3>'))
+    out = await server.biomed_ogyei_details(" 19165 ")
+    assert route.called and "Algoflex" in out

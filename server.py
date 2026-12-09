@@ -701,6 +701,10 @@ async def biomed_ogyei_details(item_id: str) -> str:
     Args:
         item_id: OGYÉI item azonosító (pl. '19165') — a biomed_ogyei_search eredményéből
     """
+    item_id = str(item_id).strip()
+    if not re.fullmatch(r"\d{1,10}", item_id):
+        return "❌ OGYÉI: Érvénytelen item_id (csak számjegyeket tartalmazhat, pl. '19165')."
+
     http = _http()
 
     try:
