@@ -39,6 +39,8 @@ UNIPROT_ACC_RE = re.compile(
     r"[OPQ][0-9][A-Z0-9]{3}[0-9]|[A-NR-Z][0-9]([A-Z][A-Z0-9]{2}[0-9]){1,2}"
 )
 
+UNIPROT_ENTRY_NAME_RE = re.compile(r"[A-Z0-9]{1,5}_[A-Z0-9]{1,5}")
+
 REQUEST_TIMEOUT = 30.0
 USER_AGENT = "BioMedMCP/0.1 (Informed Patient Assistant)"
 
@@ -324,7 +326,11 @@ async def biomed_protein_info(query: str, organism: str = "human") -> str:
     """
     http = _http()
     q = query.strip()
-    is_acc = len(q) <= 10 and q.replace("_", "").isalnum() and q[0].isalpha() and " " not in q
+    # Csak a valódi accession (P00520) vagy bejegyzésnév (INSR_HUMAN) megy közvetlen
+    # lekérésre; a gén- és fehérjenevek (BRCA1, insulin) keresésre.
+    is_acc = bool(UNIPROT_ACC_RE.fullmatch(q.upper()) or UNIPROT_ENTRY_NAME_RE.fullmatch(q.upper()))
+    if is_acc:
+        q = q.upper()
 
     try:
         if is_acc:
@@ -523,6 +529,7 @@ async def biomed_find_alternatives(drug_name: str) -> str:
 
     seen = set()
     alts = []
+    failed_targets = 0
     for tid in target_ids[:3]:
         try:
             resp = await http.get(f"{CHEMBL_BASE}/mechanism.json", params={"target_chembl_id": tid, "limit": 20})
@@ -532,8 +539,13 @@ async def biomed_find_alternatives(drug_name: str) -> str:
                 if mid and mid != orig_id and mid not in seen:
                     seen.add(mid)
                     alts.append(m)
-        except Exception:
+        except Exception as e:
+            logger.warning("ChEMBL alternatívák (%s): %s", tid, type(e).__name__)
+            failed_targets += 1
             continue
+
+    if failed_targets:
+        lines.append(f"⚠️ {failed_targets} célpont lekérdezése nem sikerült, a lista hiányos lehet.\n")
 
     if alts:
         lines.append(f"### Azonos célpontú molekulák ({len(alts)})\n")
@@ -684,7 +696,8 @@ async def biomed_ogyei_search(query: str, limit: int = 20) -> str:
         name = link_tag.get_text(strip=True) if link_tag else cells[0].get_text(strip=True)
         item_id = ""
         if link_tag and "item=" in link_tag.get("href", ""):
-            item_id = link_tag["href"].split("item=")[-1]
+            m = re.search(r"item=(\d{1,10})", link_tag["href"])
+            item_id = m.group(1) if m else ""
 
         agent = cells[1].get_text(strip=True)
         atc = cells[2].get_text(strip=True)
