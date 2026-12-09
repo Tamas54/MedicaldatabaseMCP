@@ -17,7 +17,7 @@ When health questions arise, we turn to AI chatbots. But chatbots alone — with
 | **UniProt** (EMBL-EBI) | Protein info, functions, disease associations |
 | **AlphaFold DB** (DeepMind) | 241M predicted protein structures |
 | **Open Targets** (EMBL-EBI/Sanger) | Disease-target associations, drug evidence |
-| **OpenFDA** (US FDA) | Adverse event reports (FAERS) |
+| **OpenFDA** (US FDA) | Adverse event reports (FAERS), drug labels |
 | **ClinicalTrials.gov** (US NIH/NLM) | Clinical trials worldwide |
 | **OGYÉI** (Hungary) | Hungarian drug registry |
 
@@ -29,6 +29,7 @@ When health questions arise, we turn to AI chatbots. But chatbots alone — with
 - `biomed_find_alternatives` — Find generic alternatives (same target)
 - `biomed_drug_info` — Indications, withdrawals (Open Targets)
 - `biomed_drug_adverse_events` — Adverse event statistics (FDA FAERS)
+- `biomed_drug_label` — Indications, contraindications, drug interactions (FDA label)
 
 ### Hungarian database
 - `biomed_ogyei_search` — OGYÉI drug registry search
@@ -116,7 +117,7 @@ Ha egészségügyi kérdésünk van, egyre gyakrabban fordulunk chatbotokhoz. De
 | **UniProt** (EMBL-EBI) | Fehérje információk, funkciók, betegség-asszociációk |
 | **AlphaFold DB** (DeepMind) | 241M prediktált fehérjeszerkezet |
 | **Open Targets** (EMBL-EBI/Sanger) | Betegség-célpont asszociációk, gyógyszer evidencia |
-| **OpenFDA** (US FDA) | Mellékhatás-jelentések (FAERS) |
+| **OpenFDA** (US FDA) | Mellékhatás-jelentések (FAERS), gyógyszer-címkék |
 | **ClinicalTrials.gov** (US NIH/NLM) | Klinikai vizsgálatok világszerte |
 | **OGYÉI** (Magyarország) | Magyar gyógyszeradatbázis |
 
@@ -128,6 +129,7 @@ Ha egészségügyi kérdésünk van, egyre gyakrabban fordulunk chatbotokhoz. De
 - `biomed_find_alternatives` — Generikus alternatívák keresése
 - `biomed_drug_info` — Indikációk, visszavonás (Open Targets)
 - `biomed_drug_adverse_events` — Mellékhatás-statisztikák (FDA FAERS)
+- `biomed_drug_label` — Javallat, ellenjavallat, gyógyszer-kölcsönhatások (FDA-címke)
 
 ### Magyar adatbázis
 - `biomed_ogyei_search` — OGYÉI gyógyszeradatbázis keresés
