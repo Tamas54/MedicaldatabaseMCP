@@ -25,7 +25,9 @@ def _mol(mid, name, phase):
     return {"molecule_chembl_id": mid, "pref_name": name, "max_phase": phase}
 
 
-def _mock_alap(alts, molekulak, molekula_valasz=None):
+def _mock_alap(alts, molekulak, molekula_valasz=None, elo=None):
+    if elo:
+        elo()
     respx.get(SEARCH).mock(return_value=httpx.Response(200, json={"molecules": [
         {"molecule_chembl_id": "C0", "pref_name": "IBUPROFEN", "atc_classifications": ["M01AE01"]}]}))
     respx.get(MECH, params={"molecule_chembl_id": "C0", "limit": 5}).mock(
@@ -42,7 +44,7 @@ async def test_csak_engedelyezett_gyogyszerek_nevvel():
     out = await server.biomed_find_alternatives("ibuprofen")
     assert "**NAPROXEN** (`C1`)" in out and "**ASPIRIN** (`C3`)" in out
     assert "KUTATASI-123" not in out and "C2" not in out
-    assert "1 további, még nem engedélyezett (kutatási) vegyület kimaradt" in out
+    assert "1 még nem engedélyezett (kutatási) vegyület" in out
     assert "Azonos célpontú engedélyezett gyógyszerek (2)" in out
     assert "C0`)" in out  # az eredeti gyógyszer a fejlécben, de nem a listában
     assert out.count("**IBUPROFEN**") == 0
@@ -106,3 +108,75 @@ async def test_molekula_keres_egy_hivasban_az_osszes_azonositoval():
 @pytest.mark.parametrize("ertek,elvart", [("4.0", 4.0), (4, 4.0), (None, -1.0), ("n/a", -1.0), (0.5, 0.5)])
 def test_max_phase(ertek, elvart):
     assert server._max_phase({"max_phase": ertek}) == elvart
+
+
+# ── sók összevonása a szülő hatóanyagra ─────────────────────────────────────────
+
+def _molh(mid, name, phase, parent):
+    return {"molecule_chembl_id": mid, "pref_name": name, "max_phase": phase,
+            "molecule_hierarchy": {"molecule_chembl_id": mid, "parent_chembl_id": parent}}
+
+
+def _szulo(pid, nev, fazis, status=200):
+    def elo():
+        respx.get(MOL, params={"molecule_chembl_id__in": pid, "limit": 1}).mock(
+            return_value=httpx.Response(status, json={"molecules": [_molh(pid, nev, fazis, pid)]}))
+    return elo
+
+
+@respx.mock
+async def test_sok_egy_sorba_vonva_a_szulo_nevevel():
+    # a szülő nincs a mechanizmus-rekordok között: külön kérésben jön a neve
+    _mock_alap([_mech("S1"), _mech("S2"), _mech("S3"), _mech("N1")],
+               [_molh("S1", "ESOMEPRAZOLE SODIUM", "4.0", "P1"), _molh("S2", "ESOMEPRAZOLE MAGNESIUM", "4.0", "P1"),
+                _molh("S3", "ESOMEPRAZOLE STRONTIUM", "4.0", "P1"), _molh("N1", "NAPROXEN", "4.0", "N1")],
+               elo=_szulo("P1", "ESOMEPRAZOLE", "4.0"))
+    out = await server.biomed_find_alternatives("ibuprofen")
+    assert out.count("**ESOMEPRAZOLE**") == 1 and "(`P1`)" in out
+    assert "SODIUM" not in out and "MAGNESIUM" not in out and "STRONTIUM" not in out
+    assert "**NAPROXEN**" in out and "Azonos célpontú engedélyezett gyógyszerek (2)" in out
+    assert "2 további só összevonva a szülő hatóanyaggal" in out
+
+
+@respx.mock
+async def test_az_eredeti_hatoanyag_soi_kimaradnak():
+    _mock_alap([_mech("S1"), _mech("S2")],
+               [_molh("S1", "IBUPROFEN SODIUM", "4.0", "C0"), _molh("S2", "NAPROXEN", "4.0", "S2")])
+    out = await server.biomed_find_alternatives("ibuprofen")
+    assert "IBUPROFEN SODIUM" not in out and "**NAPROXEN**" in out
+    assert "1 az eredeti hatóanyag más sója" in out
+
+
+@respx.mock
+async def test_az_eredeti_sojanak_keresese_is_kiszurt():
+    # a keresés találata maga is só: a szülője az "eredeti"
+    respx.get(SEARCH).mock(return_value=httpx.Response(200, json={"molecules": [
+        {"molecule_chembl_id": "C0", "pref_name": "OMEPRAZOLE SODIUM",
+         "molecule_hierarchy": {"parent_chembl_id": "PAR"}}]}))
+    respx.get(MECH, params={"molecule_chembl_id": "C0", "limit": 5}).mock(
+        return_value=httpx.Response(200, json={"mechanisms": [_mech("C0")]}))
+    respx.get(MECH, params={"target_chembl_id": "T1", "limit": server.ALT_MECH_LIMIT}).mock(
+        return_value=httpx.Response(200, json={"mechanisms": [_mech("S1")]}))
+    respx.get(MOL).mock(return_value=httpx.Response(200, json={"molecules": [_molh("S1", "OMEPRAZOLE", "4.0", "PAR")]}))
+    out = await server.biomed_find_alternatives("omeprazole sodium")
+    assert "**OMEPRAZOLE**" not in out and "Nem találtam azonos célpontú engedélyezett gyógyszert" in out
+
+
+@respx.mock
+async def test_szulo_nem_engedelyezett_akkor_kimarad():
+    _mock_alap([_mech("S1")], [_molh("S1", "SO", "4.0", "P9")], elo=_szulo("P9", "KUTATASI", "2.0"))
+    out = await server.biomed_find_alternatives("ibuprofen")
+    assert "KUTATASI" not in out and "1 még nem engedélyezett" in out
+
+
+@respx.mock
+async def test_szulo_lekeres_hibaja_a_molekula_sajat_adatara_esik_vissza():
+    _mock_alap([_mech("S1")], [_molh("S1", "SALT-NEV", "4.0", "P9")], elo=_szulo("P9", "X", "4.0", status=400))
+    out = await server.biomed_find_alternatives("ibuprofen")
+    assert "**SALT-NEV**" in out
+
+
+def test_parent_id_null_biztos():
+    assert server._parent_id({}) == "" and server._parent_id(None) == ""
+    assert server._parent_id({"molecule_hierarchy": None}) == ""
+    assert server._parent_id({"molecule_hierarchy": {"parent_chembl_id": "X"}}) == "X"
