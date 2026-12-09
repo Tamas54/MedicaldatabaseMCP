@@ -19,8 +19,9 @@ When health questions arise, we turn to AI chatbots. But chatbots alone — with
 | **Open Targets** (EMBL-EBI/Sanger) | Disease-target associations, drug evidence |
 | **OpenFDA** (US FDA) | Adverse event reports (FAERS) |
 | **OGYÉI** (Hungary) | Hungarian drug registry |
+| **HPO** (Monarch Initiative / JAX) | Symptom → disease annotations (mainly rare diseases) |
 
-## Tools (11)
+## Tools (12)
 
 ### Drugs
 - `biomed_search_drug` — Drug/compound search (ChEMBL)
@@ -40,6 +41,7 @@ When health questions arise, we turn to AI chatbots. But chatbots alone — with
 ### Literature & disease
 - `biomed_search_literature` — 30M+ scientific papers (Europe PMC)
 - `biomed_disease_info` — Disease-target associations (Open Targets)
+- `biomed_symptom_search` — Diseases by symptoms (Human Phenotype Ontology; mainly rare diseases)
 
 ## Quick Start
 
@@ -116,8 +118,9 @@ Ha egészségügyi kérdésünk van, egyre gyakrabban fordulunk chatbotokhoz. De
 | **Open Targets** (EMBL-EBI/Sanger) | Betegség-célpont asszociációk, gyógyszer evidencia |
 | **OpenFDA** (US FDA) | Mellékhatás-jelentések (FAERS) |
 | **OGYÉI** (Magyarország) | Magyar gyógyszeradatbázis |
+| **HPO** (Monarch Initiative / JAX) | Tünet → betegség annotációk (főként ritka betegségek) |
 
-## Eszközök (11)
+## Eszközök (12)
 
 ### Gyógyszerek
 - `biomed_search_drug` — Gyógyszer/hatóanyag keresés (ChEMBL)
@@ -137,6 +140,7 @@ Ha egészségügyi kérdésünk van, egyre gyakrabban fordulunk chatbotokhoz. De
 ### Irodalom & betegség
 - `biomed_search_literature` — 30M+ tudományos cikk (Europe PMC)
 - `biomed_disease_info` — Betegség-célpont asszociációk
+- `biomed_symptom_search` — Betegségek tünetek alapján (Human Phenotype Ontology; főként ritka betegségek)
 
 ## Használati példák
 

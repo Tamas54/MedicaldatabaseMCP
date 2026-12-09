@@ -36,6 +36,7 @@ ALPHAFOLD_BASE = "https://alphafold.ebi.ac.uk/api"
 OPENTARGETS_GQL = "https://api.platform.opentargets.org/api/v4/graphql"
 OPENFDA_BASE = "https://api.fda.gov"
 OGYEI_BASE = "https://ogyei.gov.hu"
+HPO_BASE = "https://ontology.jax.org/api"
 
 REQUEST_TIMEOUT = 30.0
 USER_AGENT = "BioMedMCP/0.1 (Informed Patient Assistant)"
@@ -915,6 +916,111 @@ async def biomed_ogyei_details(item_id: str) -> str:
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
+# TOOL 12: biomed_symptom_search — Human Phenotype Ontology (HPO)
+# ═══════════════════════════════════════════════════════════════════════════════
+
+MAX_SYMPTOMS = 5
+
+
+def _hpo_link(disease_id: str) -> str:
+    """Orphanet- vagy OMIM-hivatkozás a betegségazonosítóhoz (más adatbázisnál üres)."""
+    prefix, _, number = disease_id.partition(":")
+    if not number.isdigit():
+        return ""
+    if prefix == "ORPHA":
+        return f" — [Orphanet](https://www.orpha.net/en/disease/detail/{number})"
+    if prefix == "OMIM":
+        return f" — [OMIM](https://omim.org/entry/{number})"
+    return ""
+
+
+async def _hpo_find_term(http: httpx.AsyncClient, text: str):
+    """A tünet szövegéhez a legjobb HPO-fogalmat adja vissza ((id, név) vagy None)."""
+    resp = await http.get(f"{HPO_BASE}/hp/search", params={"q": text, "limit": 1})
+    resp.raise_for_status()
+    terms = resp.json().get("terms") or []
+    return (terms[0]["id"], terms[0]["name"]) if terms else None
+
+
+async def _hpo_diseases(http: httpx.AsyncClient, term_id: str) -> list:
+    resp = await http.get(f"{HPO_BASE}/network/annotation/{term_id}")
+    resp.raise_for_status()
+    return resp.json().get("diseases") or []
+
+
+@mcp.tool()
+async def biomed_symptom_search(symptoms: str, limit: int = 10) -> str:
+    """Tünetek alapján betegségek keresése a Human Phenotype Ontology-ból (HPO).
+
+    FONTOS: a HPO elsősorban ritka és öröklődő betegségekre (Orphanet, OMIM) tartalmaz
+    tünet-annotációt; gyakori betegségeknél (pl. influenza, megfázás) nem ad találatot.
+    Több tünetnél a betegségeket azon tünetek száma szerint rangsorolja, amelyek rájuk illenek.
+
+    Args:
+        symptoms: Tünetek angolul, vesszővel elválasztva (pl. 'fever, joint pain, rash'); legfeljebb 5
+        limit: Max betegségek száma (1-25, default: 10)
+    """
+    parts = []
+    for p in re.split(r"[,;\n]", str(symptoms)):
+        p = p.strip()
+        if p and p.lower() not in [x.lower() for x in parts]:
+            parts.append(p)
+    parts = parts[:MAX_SYMPTOMS]
+    if not parts:
+        return "❌ HPO: Adjon meg legalább egy tünetet angolul, vesszővel elválasztva (pl. 'fever, joint pain')."
+
+    http = _http()
+    try:
+        found = await asyncio.gather(*[_hpo_find_term(http, p) for p in parts])
+    except Exception as e:
+        return _err(e, "HPO")
+
+    terms, unmatched = {}, []
+    for text, hit in zip(parts, found):
+        if hit:
+            terms[hit[0]] = hit[1]
+        else:
+            unmatched.append(text)
+    if not terms:
+        return f"Nem találtam HPO-fogalmat a(z) '{', '.join(parts)}' tünetekre. Próbálja angolul, egyszerűbb szavakkal."
+
+    try:
+        annotations = await asyncio.gather(*[_hpo_diseases(http, tid) for tid in terms])
+    except Exception as e:
+        return _err(e, "HPO")
+
+    diseases: dict = {}
+    for (tid, tname), items in zip(terms.items(), annotations):
+        for d in items:
+            entry = diseases.setdefault(d["id"], {"name": d.get("name") or d["id"], "matched": []})
+            entry["matched"].append(tname)
+
+    lines = ["## 🩺 Tünet alapú keresés (HPO)\n", "**Felismert tünetek**: " + ", ".join(
+        f"{n} (`{i}`)" for i, n in terms.items())]
+    if unmatched:
+        lines.append("**Nem felismert**: " + ", ".join(unmatched))
+    lines.append("")
+
+    if not diseases:
+        lines.append("Egyik felismert tünethez sem tartozik betegség-annotáció a HPO-ban.")
+    else:
+        ranked = sorted(diseases.items(), key=lambda kv: (-len(kv[1]["matched"]), kv[1]["name"]))
+        top = ranked[:_clamp(limit, 1, 25)]
+        lines.append(f"### Betegségek ({len(diseases)} összesen, {len(top)} megjelenítve)\n")
+        for did, d in top:
+            lines.append(f"- **{d['name']}** (`{did}`){_hpo_link(did)}")
+            if len(terms) > 1:
+                lines.append(f"  - illeszkedik: {len(d['matched'])}/{len(terms)} — {', '.join(d['matched'])}")
+        if len(terms) == 1:
+            lines.append("\n*Egyetlen tünetnél nincs rangsor; több tünet megadása szűkíti a listát.*")
+
+    lines.append("\n*A HPO főként ritka és öröklődő betegségeket ír le; a találat nem diagnózis, "
+                 "csak kiindulópont az orvosi beszélgetéshez. Forrás: Human Phenotype Ontology (hpo.jax.org).*")
+    lines.append(MEDICAL_DISCLAIMER)
+    return "\n".join(lines)
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
 # Landing page
 # ═══════════════════════════════════════════════════════════════════════════════
 
@@ -1067,7 +1173,7 @@ def _build_landing(lang: str) -> str:
 </div>
 
 <div class="tools">
-  <h2>{'Elérhető eszközök (11)' if hu else 'Available tools (11)'}</h2>
+  <h2>{'Elérhető eszközök (12)' if hu else 'Available tools (12)'}</h2>
   <p class="tools-intro">{'Gyógyszerek, hatóanyagok, mellékhatások, fehérjék, betegségek, tudományos cikkek — minden elérhető egyetlen AI-felületen.' if hu else 'Drugs, compounds, side effects, proteins, diseases, scientific papers — all accessible through a single AI interface.'}</p>
   <table>
     <tr><th>{'Eszköz' if hu else 'Tool'}</th><th>{'Leírás' if hu else 'Description'}</th></tr>
@@ -1084,6 +1190,7 @@ def _build_landing(lang: str) -> str:
     <tr><td>biomed_protein_info</td><td>{'Fehérje keresés, funkció (UniProt)' if hu else 'Protein search, function (UniProt)'}</td></tr>
     <tr><td>biomed_protein_structure</td><td>{'AlphaFold 3D struktúra' if hu else 'AlphaFold 3D structure'}</td></tr>
     <tr><td colspan="2" class="cat">{'📚 Irodalom & betegség' if hu else '📚 Literature & disease'}</td></tr>
+    <tr><td>biomed_symptom_search</td><td>{'Tünetek alapján betegségek (HPO, főként ritka betegségek)' if hu else 'Diseases by symptoms (HPO, mainly rare diseases)'}</td></tr>
     <tr><td>biomed_search_literature</td><td>{'30M+ tudományos cikk (Europe PMC)' if hu else '30M+ scientific papers (Europe PMC)'}</td></tr>
     <tr><td>biomed_disease_info</td><td>{'Betegség-célpont asszociációk' if hu else 'Disease-target associations'}</td></tr>
   </table>
