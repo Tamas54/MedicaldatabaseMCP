@@ -2021,7 +2021,7 @@ def _build_landing(lang: str) -> str:
 </div>
 
 <div class="tools">
-  <h2>{'Elérhető eszközök (18)' if hu else 'Available tools (18)'}</h2>
+  <h2>{'Elérhető eszközök (19)' if hu else 'Available tools (19)'}</h2>
   <p class="tools-intro">{'Gyógyszerek, hatóanyagok, mellékhatások, fehérjék, betegségek, tudományos cikkek — minden elérhető egyetlen AI-felületen.' if hu else 'Drugs, compounds, side effects, proteins, diseases, scientific papers — all accessible through a single AI interface.'}</p>
   <table>
     <tr><th>{'Eszköz' if hu else 'Tool'}</th><th>{'Leírás' if hu else 'Description'}</th></tr>
@@ -2033,6 +2033,7 @@ def _build_landing(lang: str) -> str:
     <tr><td>biomed_drug_info</td><td>{'Indikációk, visszavonás (Open Targets)' if hu else 'Indications, withdrawals (Open Targets)'}</td></tr>
     <tr><td>biomed_drug_adverse_events</td><td>{'Mellékhatás-statisztikák (FDA)' if hu else 'Adverse event statistics (FDA FAERS)'}</td></tr>
     <tr><td>biomed_drug_label</td><td>{'Javallat, ellenjavallat, kölcsönhatások (FDA-címke)' if hu else 'Indications, contraindications, interactions (FDA label)'}</td></tr>
+    <tr><td>biomed_drug_recalls</td><td>{'Gyógyszer-visszahívások (FDA)' if hu else 'Drug recalls (FDA)'}</td></tr>
     <tr><td>biomed_pubchem</td><td>{'Kémiai adatok, GHS-besorolás (PubChem)' if hu else 'Chemical data, GHS classification (PubChem)'}</td></tr>
     <tr><td colspan="2" class="cat">{'🇭🇺 Magyar adatbázis' if hu else '🇭🇺 Hungarian database'}</td></tr>
     <tr><td>biomed_ogyei_search</td><td>{'OGYÉI gyógyszeradatbázis keresés' if hu else 'OGYÉI drug registry search (Hungary)'}</td></tr>
@@ -2240,6 +2241,82 @@ async def biomed_pubchem(compound: str) -> str:
 
     lines.append(f"\n🔗 [PubChem-oldal](https://pubchem.ncbi.nlm.nih.gov/compound/{cid})")
     lines.append("*Forrás: PubChem (NIH/NLM, közkincs adat).*")
+    lines.append(MEDICAL_DISCLAIMER)
+    return "\n".join(lines)
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# TOOL 19: biomed_drug_recalls — OpenFDA gyógyszer-visszahívások (enforcement)
+# ═══════════════════════════════════════════════════════════════════════════════
+
+RECALL_CLASSES = {
+    "Class I": "súlyos egészségkárosodás vagy halál is lehet a következmény",
+    "Class II": "átmeneti vagy visszafordítható ártalom lehetséges, súlyos következmény kevéssé valószínű",
+    "Class III": "egészségkárosodás nem valószínű",
+}
+
+
+@mcp.tool()
+async def biomed_drug_recalls(drug_name: str, status: str = "all", limit: int = 5) -> str:
+    """Amerikai (FDA) gyógyszer-visszahívások egy hatóanyagra vagy márkanévre, a legfrissebbek elöl.
+
+    A visszahívás mindig meghatározott gyártási tételekre és az amerikai piacra vonatkozik: nem jelenti,
+    hogy a hatóanyag veszélyes, vagy hogy a Magyarországon kapható készítmény érintett.
+
+    Args:
+        drug_name: Hatóanyag vagy márkanév angolul (pl. 'metformin', 'valsartan')
+        status: 'all' (default) vagy 'ongoing' (csak a még folyamatban lévők)
+        limit: Találatok száma (1–15, default 5)
+    """
+    status = str(status).strip().lower()
+    if status not in ("all", "ongoing"):
+        return "❌ OpenFDA visszahívás: a status értéke 'all' vagy 'ongoing' lehet."
+    term = _fda_term(drug_name)
+    if not term:
+        return "❌ OpenFDA visszahívás: Adjon meg egy hatóanyagot vagy márkanevet (pl. 'metformin')."
+    limit = _clamp(limit, 1, 15)
+
+    search = (f'(openfda.generic_name:"{term}" OR openfda.brand_name:"{term}" '
+              f'OR product_description:"{term}")')
+    if status == "ongoing":
+        search += ' AND status:"Ongoing"'
+    which = "folyamatban lévő " if status == "ongoing" else ""
+    http = _http()
+    try:
+        resp = await http.get(f"{OPENFDA_BASE}/drug/enforcement.json",
+                              params={"search": search, "sort": "report_date:desc", "limit": limit})
+        if resp.status_code == 404:  # az openFDA így jelzi a nulla találatot
+            return (f"Nincs {which}FDA-visszahívás a(z) '{drug_name}' névre. Ez nem zárja ki, hogy más "
+                    "országban volt visszahívás (magyar adatok: OGYÉI/NNGYK közlemények).")
+        resp.raise_for_status()
+        data = resp.json()
+    except Exception as e:
+        return _err(e, "OpenFDA visszahívás")
+
+    results = data.get("results") or []
+    if not results:
+        return f"Nincs {which}FDA-visszahívás a(z) '{drug_name}' névre."
+    total = ((data.get("meta") or {}).get("results") or {}).get("total") or len(results)
+
+    lines = [f"## ⚠️ FDA-visszahívások: '{drug_name}'",
+             f"**Összes {which}találat**: {total}; megjelenítve (legfrissebbek): {len(results)}\n"]
+    seen_classes = []
+    for r in results:
+        cls = r.get("classification") or "besorolás nélkül"
+        if cls in RECALL_CLASSES and cls not in seen_classes:
+            seen_classes.append(cls)
+        lines.append(f"### {_label_date(r.get('report_date'))} — {cls} ({r.get('status') or 'N/A'})")
+        lines.append(f"**Termék**: {_shorten(str(r.get('product_description') or 'N/A'), 200)}")
+        lines.append(f"**Ok**: {_shorten(str(r.get('reason_for_recall') or 'N/A'), 300)}")
+        lines.append(f"**Érintett tétel(ek)**: {_shorten(str(r.get('code_info') or 'N/A'), 160)}")
+        lines.append(f"**Cég**: {r.get('recalling_firm') or 'N/A'} | **Szám**: {r.get('recall_number') or 'N/A'}\n")
+
+    if seen_classes:
+        lines.append("**Besorolás**: " + "; ".join(
+            f"{c}: {RECALL_CLASSES[c]}" for c in sorted(seen_classes, key=list(RECALL_CLASSES).index)) + ".")
+    lines.append("\n*A visszahívás csak a felsorolt tételekre és az amerikai piacra vonatkozik. Ne hagyja abba a "
+                 "gyógyszerét magától: a dobozon lévő tételszámmal kérdezze meg gyógyszerészét vagy orvosát.*")
+    lines.append("*Forrás: FDA (openFDA enforcement reports).*")
     lines.append(MEDICAL_DISCLAIMER)
     return "\n".join(lines)
 

@@ -20,13 +20,13 @@ When health questions arise, we turn to AI chatbots. But chatbots alone — with
 | **AlphaFold DB** (DeepMind) | 241M predicted protein structures |
 | **MedlinePlus** (NIH/NLM) | Plain-language health topics (English, Spanish) |
 | **Open Targets** (EMBL-EBI/Sanger) | Disease-target associations, drug evidence |
-| **OpenFDA** (US FDA) | Adverse event reports (FAERS), drug labels |
+| **OpenFDA** (US FDA) | Adverse event reports (FAERS), drug labels, recalls |
 | **ClinicalTrials.gov** (US NIH/NLM) | Clinical trials worldwide |
 | **OGYÉI** (Hungary) | Hungarian drug registry |
 | **HPO** (Monarch Initiative / JAX) | Symptom → disease annotations (mainly rare diseases) |
 | **PubChem** (US NIH/NLM) | Chemical data, GHS hazard classification |
 
-## Tools (18)
+## Tools (19)
 ### Drugs
 - `biomed_search_drug` — Drug/compound search (ChEMBL)
 - `biomed_drug_mechanisms` — Mechanism of action details
@@ -35,6 +35,7 @@ When health questions arise, we turn to AI chatbots. But chatbots alone — with
 - `biomed_drug_info` — Indications, withdrawals (Open Targets)
 - `biomed_drug_adverse_events` — Adverse event statistics (FDA FAERS)
 - `biomed_drug_label` — Indications, contraindications, drug interactions (FDA label)
+- `biomed_drug_recalls` — Drug recalls by name, with affected lots (FDA, US market)
 - `biomed_pubchem` — Chemical data, synonyms/brand names, GHS hazard classification (PubChem)
 
 ### Hungarian database
@@ -129,13 +130,13 @@ Ha egészségügyi kérdésünk van, egyre gyakrabban fordulunk chatbotokhoz. De
 | **AlphaFold DB** (DeepMind) | 241M prediktált fehérjeszerkezet |
 | **MedlinePlus** (NIH/NLM) | Közérthető egészségügyi tájékoztatás (angol, spanyol) |
 | **Open Targets** (EMBL-EBI/Sanger) | Betegség-célpont asszociációk, gyógyszer evidencia |
-| **OpenFDA** (US FDA) | Mellékhatás-jelentések (FAERS), gyógyszer-címkék |
+| **OpenFDA** (US FDA) | Mellékhatás-jelentések (FAERS), gyógyszer-címkék, visszahívások |
 | **ClinicalTrials.gov** (US NIH/NLM) | Klinikai vizsgálatok világszerte |
 | **OGYÉI** (Magyarország) | Magyar gyógyszeradatbázis |
 | **HPO** (Monarch Initiative / JAX) | Tünet → betegség annotációk (főként ritka betegségek) |
 | **PubChem** (US NIH/NLM) | Kémiai adatok, GHS veszélyességi besorolás |
 
-## Eszközök (18)
+## Eszközök (19)
 ### Gyógyszerek
 - `biomed_search_drug` — Gyógyszer/hatóanyag keresés (ChEMBL)
 - `biomed_drug_mechanisms` — Hatásmechanizmus részletek
@@ -144,6 +145,7 @@ Ha egészségügyi kérdésünk van, egyre gyakrabban fordulunk chatbotokhoz. De
 - `biomed_drug_info` — Indikációk, visszavonás (Open Targets)
 - `biomed_drug_adverse_events` — Mellékhatás-statisztikák (FDA FAERS)
 - `biomed_drug_label` — Javallat, ellenjavallat, gyógyszer-kölcsönhatások (FDA-címke)
+- `biomed_drug_recalls` — Gyógyszer-visszahívások név szerint, érintett tételekkel (FDA, amerikai piac)
 - `biomed_pubchem` — Kémiai adatok, szinonimák és márkanevek, GHS veszélyességi besorolás (PubChem)
 
 ### Magyar adatbázis
