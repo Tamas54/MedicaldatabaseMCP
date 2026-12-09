@@ -556,6 +556,173 @@ async def biomed_protein_structure(uniprot_id: str) -> str:
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
+# TOOL 14: biomed_clinical_trials — ClinicalTrials.gov (v2 API)
+# ═══════════════════════════════════════════════════════════════════════════════
+
+CTGOV_BASE = "https://clinicaltrials.gov/api/v2"
+
+CT_STATUS_FILTERS = {
+    "recruiting": "RECRUITING|NOT_YET_RECRUITING",
+    "active": "RECRUITING|NOT_YET_RECRUITING|ENROLLING_BY_INVITATION|ACTIVE_NOT_RECRUITING",
+    "completed": "COMPLETED",
+    "all": None,
+}
+CT_STATUS_HU = {
+    "RECRUITING": "🟢 Toborzás folyik", "NOT_YET_RECRUITING": "🟡 Toborzás még nem kezdődött",
+    "ENROLLING_BY_INVITATION": "🟡 Csak meghívással", "ACTIVE_NOT_RECRUITING": "🔵 Aktív, toborzás lezárva",
+    "COMPLETED": "⚪ Befejezett", "TERMINATED": "🔴 Idő előtt leállítva", "WITHDRAWN": "🔴 Visszavonva",
+    "SUSPENDED": "🟠 Felfüggesztve", "UNKNOWN": "❔ Ismeretlen állapot",
+}
+CT_PHASE_HU = {"EARLY_PHASE1": "korai I.", "PHASE1": "I.", "PHASE2": "II.", "PHASE3": "III.",
+               "PHASE4": "IV.", "NA": "n/a"}
+CT_TYPE_HU = {"INTERVENTIONAL": "beavatkozásos", "OBSERVATIONAL": "megfigyeléses",
+              "EXPANDED_ACCESS": "kiterjesztett hozzáférés"}
+CT_FIELDS = ",".join([
+    "NCTId", "BriefTitle", "OverallStatus", "Phase", "StudyType", "Condition", "InterventionName",
+    "LeadSponsorName", "EnrollmentCount", "StartDate", "PrimaryCompletionDate", "LocationFacility",
+    "LocationCity", "LocationCountry", "LocationStatus", "BriefSummary", "MinimumAge", "MaximumAge", "Sex",
+])
+CT_MAX_SITES = 5
+CT_AGE_UNITS = {"year": "év", "month": "hónap", "week": "hét", "day": "nap", "hour": "óra"}
+
+
+def _ct_age(value) -> str:
+    """'18 Years' → '18 év' (ismeretlen formátumnál az eredeti szöveg)."""
+    m = re.fullmatch(r"\s*(\d+)\s*([A-Za-z]+?)s?\s*", str(value or ""))
+    return f"{m.group(1)} {CT_AGE_UNITS.get(m.group(2).lower(), m.group(2))}" if m else str(value or "")
+
+
+def _ct_sites(locations: list, place: str) -> tuple:
+    """A megadott helyre illő vizsgálati helyek (ország, város vagy intézmény szerint) és az összes száma."""
+    place = place.strip().lower()
+    if place:
+        matching = [l for l in locations
+                    if place in " ".join(str(l.get(k) or "") for k in ("country", "city", "facility")).lower()]
+    else:
+        matching = locations
+    return matching, len(locations)
+
+
+@mcp.tool()
+async def biomed_clinical_trials(condition: str = "", intervention: str = "", country: str = "",
+                                 status: str = "recruiting", limit: int = 5) -> str:
+    """Klinikai vizsgálatok keresése a ClinicalTrials.gov-on (betegség és/vagy gyógyszer, ország szerint).
+
+    Legalább a betegséget vagy a beavatkozást (gyógyszert) meg kell adni. Az eredmény tájékoztató
+    lista, nem ajánlás: a részvételről a kezelőorvos és a vizsgálat kapcsolattartója dönt.
+
+    Args:
+        condition: Betegség vagy állapot angolul (pl. 'type 2 diabetes', 'breast cancer')
+        intervention: Gyógyszer vagy beavatkozás angolul (pl. 'metformin')
+        country: Ország, város vagy intézmény szűréshez (pl. 'Hungary', 'Budapest'); üres = bárhol
+        status: 'recruiting' (default: toborzás folyik vagy hamarosan indul), 'active', 'completed' vagy 'all'
+        limit: Max vizsgálatok száma (1-10, default: 5)
+    """
+    condition, intervention, country = (str(x or "").strip()[:200] for x in (condition, intervention, country))
+    status = str(status).strip().lower()
+    if not condition and not intervention:
+        return ("❌ ClinicalTrials.gov: Adjon meg betegséget (condition) vagy gyógyszert (intervention), "
+                "angolul (pl. condition='type 2 diabetes').")
+    if status not in CT_STATUS_FILTERS:
+        return "❌ ClinicalTrials.gov: ismeretlen státusz. Lehetséges értékek: " + ", ".join(CT_STATUS_FILTERS) + "."
+
+    params = {"pageSize": _clamp(limit, 1, 10), "countTotal": "true", "fields": CT_FIELDS}
+    if condition:
+        params["query.cond"] = condition
+    if intervention:
+        params["query.intr"] = intervention
+    if country:
+        params["query.locn"] = country
+    if CT_STATUS_FILTERS[status]:
+        params["filter.overallStatus"] = CT_STATUS_FILTERS[status]
+
+    http = _http()
+    try:
+        resp = await http.get(f"{CTGOV_BASE}/studies", params=params)
+        resp.raise_for_status()
+        data = resp.json()
+    except Exception as e:
+        return _err(e, "ClinicalTrials.gov")
+
+    studies = data.get("studies") or []
+    what = " / ".join(x for x in (condition, intervention) if x)
+    if not studies:
+        return f"Nincs találat a(z) '{what}' keresésre a ClinicalTrials.gov-on" + (
+            f" ({country})." if country else ".")
+
+    total = data.get("totalCount", len(studies))
+    lines = [f"## 🧪 Klinikai vizsgálatok: '{what}'" + (f" — {country}" if country else ""),
+             f"*{total} találat ({status}), {len(studies)} megjelenítve*\n"]
+
+    for st in studies:
+        p = st.get("protocolSection") or {}
+        ident, stat = p.get("identificationModule") or {}, p.get("statusModule") or {}
+        design = p.get("designModule") or {}
+        nct = ident.get("nctId", "")
+        lines.append(f"### {ident.get('briefTitle') or nct or 'N/A'}")
+        if nct:
+            lines.append(f"🔗 [{nct}](https://clinicaltrials.gov/study/{nct})")
+
+        phases = ", ".join(CT_PHASE_HU.get(x, x) for x in design.get("phases") or [])
+        info = [CT_STATUS_HU.get(stat.get("overallStatus"), stat.get("overallStatus") or "N/A"),
+                CT_TYPE_HU.get(design.get("studyType"), design.get("studyType") or "")]
+        if phases:
+            info.append(f"{phases} fázis")
+        enroll = (design.get("enrollmentInfo") or {}).get("count")
+        if enroll:
+            info.append(f"{enroll:,} résztvevő".replace(",", " "))
+        lines.append("- " + " · ".join(x for x in info if x))
+
+        conds = (p.get("conditionsModule") or {}).get("conditions") or []
+        if conds:
+            lines.append(f"- **Betegség**: {', '.join(conds[:4])}")
+        intrs = [i.get("name") for i in (p.get("armsInterventionsModule") or {}).get("interventions") or []
+                 if i.get("name")]
+        if intrs:
+            lines.append(f"- **Beavatkozás**: {', '.join(intrs[:5])}")
+        sponsor = ((p.get("sponsorCollaboratorsModule") or {}).get("leadSponsor") or {}).get("name")
+        if sponsor:
+            lines.append(f"- **Szponzor**: {sponsor}")
+        start = (stat.get("startDateStruct") or {}).get("date")
+        end = (stat.get("primaryCompletionDateStruct") or {}).get("date")
+        if start or end:
+            lines.append(f"- **Időszak**: {start or '?'} → {end or '?'} (elsődleges befejezés)")
+
+        elig = p.get("eligibilityModule") or {}
+        who = [x for x in (
+            f"min. {_ct_age(elig['minimumAge'])}" if elig.get("minimumAge") else "",
+            f"max. {_ct_age(elig['maximumAge'])}" if elig.get("maximumAge") else "",
+            {"ALL": "nemtől függetlenül", "FEMALE": "csak nők", "MALE": "csak férfiak"}.get(elig.get("sex"), ""),
+        ) if x]
+        if who:
+            lines.append(f"- **Résztvevők**: {', '.join(who)}")
+
+        sites, n_all = _ct_sites((p.get("contactsLocationsModule") or {}).get("locations") or [], country)
+        if sites:
+            shown = "; ".join(
+                (f"{s['facility']} ({s['city']})" if s.get("facility") and s.get("city")
+                 else s.get("facility") or s.get("city") or "?")
+                for s in sites[:CT_MAX_SITES])
+            more = f" (+{len(sites) - CT_MAX_SITES} további)" if len(sites) > CT_MAX_SITES else ""
+            label = f"Helyszínek ({country})" if country else "Helyszínek"
+            lines.append(f"- **{label}**: {shown}{more}")
+        elif n_all and country:
+            lines.append(f"- **Helyszínek**: a(z) '{country}' helyszínek nem szerepelnek a kivonatban ({n_all} helyszín összesen)")
+
+        summary = re.sub(r"\s+", " ", (p.get("descriptionModule") or {}).get("briefSummary") or "").strip()
+        if len(summary) > 350:
+            summary = summary[:350].rsplit(" ", 1)[0].rstrip(".,;: ") + " …"
+        if summary:
+            lines.append(f"\n> {summary}")
+        lines.append("")
+
+    lines.append("*A lista tájékoztató, nem ajánlás. A részvétel feltételeit (bevonási és kizárási kritériumok) "
+                 "a vizsgálat oldalán és a kezelőorvossal kell egyeztetni. Forrás: ClinicalTrials.gov (NIH/NLM).*")
+    lines.append(MEDICAL_DISCLAIMER)
+    return "\n".join(lines)
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
 # TOOL 7: biomed_drug_adverse_events — OpenFDA
 # ═══════════════════════════════════════════════════════════════════════════════
 
@@ -1095,7 +1262,7 @@ def _build_landing(lang: str) -> str:
 </div>
 
 <div class="tools">
-  <h2>{'Elérhető eszközök (11)' if hu else 'Available tools (11)'}</h2>
+  <h2>{'Elérhető eszközök (12)' if hu else 'Available tools (12)'}</h2>
   <p class="tools-intro">{'Gyógyszerek, hatóanyagok, mellékhatások, fehérjék, betegségek, tudományos cikkek — minden elérhető egyetlen AI-felületen.' if hu else 'Drugs, compounds, side effects, proteins, diseases, scientific papers — all accessible through a single AI interface.'}</p>
   <table>
     <tr><th>{'Eszköz' if hu else 'Tool'}</th><th>{'Leírás' if hu else 'Description'}</th></tr>
@@ -1113,6 +1280,7 @@ def _build_landing(lang: str) -> str:
     <tr><td>biomed_protein_structure</td><td>{'AlphaFold 3D struktúra' if hu else 'AlphaFold 3D structure'}</td></tr>
     <tr><td colspan="2" class="cat">{'📚 Irodalom & betegség' if hu else '📚 Literature & disease'}</td></tr>
     <tr><td>biomed_search_literature</td><td>{'30M+ tudományos cikk (Europe PMC)' if hu else '30M+ scientific papers (Europe PMC)'}</td></tr>
+    <tr><td>biomed_clinical_trials</td><td>{'Klinikai vizsgálatok (ClinicalTrials.gov)' if hu else 'Clinical trials (ClinicalTrials.gov)'}</td></tr>
     <tr><td>biomed_disease_info</td><td>{'Betegség-célpont asszociációk' if hu else 'Disease-target associations'}</td></tr>
   </table>
 </div>

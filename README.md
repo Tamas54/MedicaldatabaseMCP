@@ -18,9 +18,10 @@ When health questions arise, we turn to AI chatbots. But chatbots alone — with
 | **AlphaFold DB** (DeepMind) | 241M predicted protein structures |
 | **Open Targets** (EMBL-EBI/Sanger) | Disease-target associations, drug evidence |
 | **OpenFDA** (US FDA) | Adverse event reports (FAERS) |
+| **ClinicalTrials.gov** (US NIH/NLM) | Clinical trials worldwide |
 | **OGYÉI** (Hungary) | Hungarian drug registry |
 
-## Tools (11)
+## Tools (12)
 
 ### Drugs
 - `biomed_search_drug` — Drug/compound search (ChEMBL)
@@ -39,6 +40,7 @@ When health questions arise, we turn to AI chatbots. But chatbots alone — with
 
 ### Literature & disease
 - `biomed_search_literature` — 30M+ scientific papers (Europe PMC)
+- `biomed_clinical_trials` — Clinical trials by condition, drug and country (ClinicalTrials.gov)
 - `biomed_disease_info` — Disease-target associations (Open Targets)
 
 ## Quick Start
@@ -115,9 +117,10 @@ Ha egészségügyi kérdésünk van, egyre gyakrabban fordulunk chatbotokhoz. De
 | **AlphaFold DB** (DeepMind) | 241M prediktált fehérjeszerkezet |
 | **Open Targets** (EMBL-EBI/Sanger) | Betegség-célpont asszociációk, gyógyszer evidencia |
 | **OpenFDA** (US FDA) | Mellékhatás-jelentések (FAERS) |
+| **ClinicalTrials.gov** (US NIH/NLM) | Klinikai vizsgálatok világszerte |
 | **OGYÉI** (Magyarország) | Magyar gyógyszeradatbázis |
 
-## Eszközök (11)
+## Eszközök (12)
 
 ### Gyógyszerek
 - `biomed_search_drug` — Gyógyszer/hatóanyag keresés (ChEMBL)
@@ -136,6 +139,7 @@ Ha egészségügyi kérdésünk van, egyre gyakrabban fordulunk chatbotokhoz. De
 
 ### Irodalom & betegség
 - `biomed_search_literature` — 30M+ tudományos cikk (Europe PMC)
+- `biomed_clinical_trials` — Klinikai vizsgálatok betegség, gyógyszer és ország szerint (ClinicalTrials.gov)
 - `biomed_disease_info` — Betegség-célpont asszociációk
 
 ## Használati példák
